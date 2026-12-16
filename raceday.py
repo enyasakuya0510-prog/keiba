@@ -116,7 +116,7 @@ def main():
     for rank, i in enumerate(order, 1):
         runners[i]["popularity"] = rank
     for r in runners:
-        r.update(sex_f=int(r["sex"] == "牝"), odds=r["tan"])
+        r.update(sex_f=int(r["sex"] == "牝"))  # odds列は学習時に無かったので入れない(人気だけ使う)
         r.update(horse_features(by_horse.get(r["horse"], []), asof))
         r.update(people_features(g1w, r["jockey"], r["trainer"], asof))
         for k, v in list(r.items()):

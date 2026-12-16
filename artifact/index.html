@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>有馬記念 買い目メーカー</title>
+<meta name="claude:search" content="2026年有馬記念の出走馬に、当日のオッズを入力して勝率と馬券ごとの期待値を計算するツール。出走表の形で枠・馬番・騎手・単勝・複勝を入れると、単勝から3連単までの予想と、予算に応じた賭け金の目安を出す。芝の緑と枠の色で描いた競馬新聞風の画面。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1a12);--ink:light-dark(#10201a,#e9f2ec);--turf:#0f4a2e;--turf2:light-dark(#e7f2ea,#12291d);--line:light-dark(#d3e2d8,#24402f);--mute:light-dark(#4d6157,#a9bfb2);--acc:#e6352b;--gold:#c8a24a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,3.5vw,48px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+header{background:var(--turf);color:#fff;position:relative;overflow:hidden}
+header svg.rail{position:absolute;inset:auto 0 0 0;width:100%;height:46px;opacity:.9}
+h1{font:400 clamp(32px,6vw,52px)/1.05 "Dela Gothic One","Zen Kaku Gothic New",sans-serif;margin:0 0 10px}
+h2{font:700 clamp(21px,3vw,28px)/1.2 "Zen Kaku Gothic New",sans-serif;margin:0 0 6px}
+header p{margin:0;max-width:62ch;color:#d9ecdf}
+.meta{display:flex;flex-wrap:wrap;gap:8px 18px;margin:14px 0 26px;font-size:15px}
+.meta b{color:var(--gold);font-weight:700}
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:14px;margin-top:14px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute)}
+input,select,button{font:inherit;font-size:16px}
+input[type=number],input[type=text]{width:100%;min-height:44px;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+input:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+input[type=range]{width:100%;min-height:44px;accent-color:var(--turf)}
+button{min-height:44px;padding:8px 16px;border-radius:8px;border:1.5px solid var(--turf);background:var(--turf);color:#fff;cursor:pointer;font-weight:700}
+button.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.note{font-size:14px;color:var(--mute);margin:6px 0 0}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{padding:8px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{font-size:13px;color:var(--mute);font-weight:700;white-space:nowrap}
+#card td input[type=number],#card td input[type=text]{min-height:40px;padding:6px 8px}
+#card .n{width:48px}#card .o{width:62px}#card .j{width:96px}#card th,#card td{padding:6px 3px}
+tr.off td{opacity:.45}
+.chk{width:24px;height:24px;accent-color:var(--turf)}
+.waku{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:6px;font-weight:700;border:1.5px solid #222}
+.horse{font-weight:700;white-space:nowrap}
+.sub{font-size:13px;color:var(--mute);font-weight:400}
+.bar{height:10px;border-radius:5px;background:var(--turf);min-width:2px}
+.prob{display:grid;grid-template-columns:minmax(0,1fr) 46px;gap:6px;align-items:center;min-width:96px}
+.num{font-variant-numeric:tabular-nums;text-align:right}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:20px 28px}
+.bet{border-top:3px solid var(--turf);padding-top:8px}
+.bet h3{margin:0 0 6px;font-size:18px}
+.bet ol{margin:0;padding-left:1.3em}
+.bet li{padding:3px 0}
+.bet li input{width:92px;min-height:36px;padding:4px 8px;margin-left:6px}
+.pick{background:var(--turf2)}
+.tickets{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.tk{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:12px 14px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg)}
+.tk .k{font-weight:700;color:var(--turf)}
+:root[data-theme=dark] .tk .k{color:#7fd3a0}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .tk .k{color:#7fd3a0}}
+.tk .y{font:400 22px/1 "Dela Gothic One",sans-serif}
+.tk .d{grid-column:2/4;font-size:14px;color:var(--mute)}
+.total{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:baseline;font-size:17px}
+.total .big{font:400 34px/1 "Dela Gothic One",sans-serif;color:var(--acc)}
+.warn{border-left:4px solid var(--acc);padding:10px 14px;background:var(--turf2);border-radius:0 8px 8px 0}
+footer{background:var(--turf);color:#d9ecdf;font-size:14px}
+footer a{color:#fff}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;white-space:normal;color:var(--mute);font-size:13px}.stack td:empty{display:none}#card .n,#card .o,#card .j{width:100%}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band">
+<div class="in">
+<h1>有馬記念 買い目メーカー</h1>
+<p>当日のオッズを入れると、勝率と馬券ごとの期待値、予算に応じた賭け金の目安を出します。オッズが無い間は、成績だけの予想を表示します。</p>
+<div class="meta"><span><b>12月27日(日)</b> 中山11R 芝2500m</span><span>発売は前日 <b>12月26日(土)</b> から</span><span id="mode"></span></div>
+</div>
+<svg class="rail" viewBox="0 0 1200 46" preserveAspectRatio="none" aria-hidden="true"><path d="M0 30 Q600 6 1200 30 L1200 46 L0 46Z" fill="#0b3a24"/><path d="M0 30 Q600 6 1200 30" fill="none" stroke="#fff" stroke-width="3"/><g stroke="#fff" stroke-width="2">
+<line x1="60" y1="27" x2="60" y2="40"/><line x1="240" y1="20" x2="240" y2="33"/><line x1="420" y1="16" x2="420" y2="29"/><line x1="600" y1="15" x2="600" y2="28"/><line x1="780" y1="16" x2="780" y2="29"/><line x1="960" y1="20" x2="960" y2="33"/><line x1="1140" y1="27" x2="1140" y2="40"/></g></svg>
+</header>
+
+<section class="band">
+<div class="in">
+<h2>出走表</h2>
+<p class="note">特別登録の21頭です。出走しない馬はチェックを外してください(最大16頭)。枠・馬番・騎手は枠順確定後、単勝・複勝(下限)は当日のオッズを入力します。</p>
+<div class="ctl">
+<label class="f">予算(円)<input type="number" id="budget" min="0" step="100" value="10000" inputmode="numeric"></label>
+<label class="f">最低期待値(これ以上だけ買う)<input type="number" id="minev" min="1" step="0.05" value="1.15" inputmode="decimal"></label>
+<label class="f">モデルの重み <span id="blendv"></span><input type="range" id="blend" min="0" max="1" step="0.1" value="0.3"></label>
+<div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap"><button class="ghost" id="clear" type="button">オッズを消す</button><button class="ghost" id="reset" type="button">全部リセット</button></div>
+</div>
+<div class="scroll" style="margin-top:16px"><table id="card" class="stack"><thead><tr><th>出走</th><th>枠</th><th>馬番</th><th>馬名</th><th>勝率</th><th>騎手</th><th>単勝</th><th>複勝(下限)</th></tr></thead><tbody></tbody></table></div>
+<datalist id="jlist"></datalist>
+</div>
+</section>
+
+<section class="band" style="background:var(--turf2)">
+<div class="in">
+<h2>おすすめ馬券</h2>
+<p class="note" id="evnote"></p>
+<div class="tickets" id="tickets"></div>
+<div class="total" id="total"></div>
+<div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap"><button id="copy" type="button">買い目をコピー</button><span class="note" id="copied" aria-live="polite"></span></div>
+</div>
+</section>
+
+<section class="band">
+<div class="in">
+<h2>券種別の予想</h2>
+<p class="note">的中確率の高い順に3点(馬連・ワイドは6点)。馬連・ワイドはオッズを入れると期待値の判定に加わります。応援馬券は同じ馬の単勝と複勝です。</p>
+<div class="two" id="bets" style="margin-top:14px"></div>
+</div>
+</section>
+
+<section class="band">
+<div class="in">
+<h2>使う前に</h2>
+<div class="warn">
+<p style="margin:0 0 8px"><b>利益は保証されません。</b>2005〜2026年の重賞で検証した結果、モデルの本命を買い続けた場合も、期待値が高い馬だけを買った場合も、回収率はどの券種でも100%未満でした(単勝の最良で約90%)。この「期待値」はモデルの見立てで、当たりやすさを約束するものではありません。</p>
+<p style="margin:0">なくなっても困らない金額だけにしてください。馬券は20歳から。オッズは締切まで動くので、買う直前に入れ直してください。</p>
+</div>
+<p class="note" style="margin-top:12px">しくみ: 芝2000m以上のG1 250レースで学習した条件付きロジットで勝率を出し、オッズから見た勝率と重み付きで混ぜます。2・3着の確率はHarville法(人気馬をやや高めに見積もる傾向あり)。賭け金はケリー基準の1/4で、1点は予算の10%まで、合計30%まで。成績はJRA公式の重賞結果(2005年〜)から計算。</p>
+</div>
+</section>
+<footer class="band"><div class="in">データ: JRA公式サイトのレース結果・特別登録馬。予想は参考です。</div></footer>
+
+<script>
+{
+const D = {"features": ["log_odds", "log_pop", "recent3_avg_finish", "g1_wins", "g1_place_rate", "last_g1_finish", "long_win_rate", "nakayama_top3_rate", "ran_2500", "jockey_g1_wins", "trainer_g1_wins", "age", "sex_f", "gate", "weight"], "weights": {"market": {"log_odds": -0.9, "log_pop": -0.855, "recent3_avg_finish": -0.3525, "g1_wins": 0.0524, "g1_place_rate": 0.0914, "last_g1_finish": 0.1004, "long_win_rate": 0.0061, "nakayama_top3_rate": -0.0382, "ran_2500": -0.0852, "jockey_g1_wins": -0.001, "trainer_g1_wins": -0.0008, "age": -0.1989, "sex_f": 0.0393, "gate": -0.0882, "weight": 0.1032}, "form": {"recent3_avg_finish": -0.6967, "g1_wins": 0.225, "g1_place_rate": 0.1952, "last_g1_finish": 0.0506, "long_win_rate": 0.0737, "nakayama_top3_rate": 0.0103, "ran_2500": -0.0325, "jockey_g1_wins": 0.1547, "trainer_g1_wins": 0.054, "age": -0.2624, "sex_f": 0.0155, "gate": -0.1197, "weight": 0.1102}}, "entries": [{"name": "アクアヴァーナル", "sex": "牝", "trainer": "四位 洋文", "age": 5.0, "sex_f": 1.0, "weight": 56.0, "recent3_avg_finish": 3.33, "g1_wins": 0.0, "g1_place_rate": 0.5, "last_g1_finish": 3.0, "long_win_rate": 0.0, "nakayama_top3_rate": 0.0, "ran_2500": 1.0, "trainer_g1_wins": 0.0}, {"name": "アドマイヤテラ", "sex": "牡", "trainer": "友道 康夫", "age": 5.0, "sex_f": 0.0, "weight": 58.0, "recent3_avg_finish": 4.33, "g1_wins": 0.0, "g1_place_rate": 0.5, "last_g1_finish": 3.0, "long_win_rate": 0.286, "nakayama_top3_rate": 0.0, "ran_2500": 1.0, "trainer_g1_wins": 5.0}, {"name": "ヴェルテンベルク", "sex": "牡", "trainer": "宮本 博", "age": 6.0, "sex_f": 0.0, "weight": 58.0, "recent3_avg_finish": 6.33, "g1_wins": 0.0, "g1_place_rate": 0.333, "last_g1_finish": 10.0, "long_win_rate": 0.0, "nakayama_top3_rate": 0.0, "ran_2500": 1.0, "trainer_g1_wins": 0.0}, {"name": "エコロディノス", "sex": "牡", "trainer": "大久保 龍志", "age": 4.0, "sex_f": 0.0, "weight": 58.0, "recent3_avg_finish": 6.67, "g1_wins": 0.0, "g1_place_rate": 0.0, "last_g1_finish": 10.0, "long_win_rate": 0.5, "nakayama_top3_rate": 0.0, "ran_2500": 1.0, "trainer_g1_wins": 1.0}, {"name": "キングスコール", "sex": "牡", "trainer": "矢作 芳人", "age": 4.0, "sex_f": 0.0, "weight": 58.0, "recent3_avg_finish": 10.0, "g1_wins": 0.0, "g1_place_rate": 0.0, "last_g1_finish": 7.0, "long_win_rate": 0.0, "nakayama_top3_rate": 0.5, "ran_2500": 1.0, "trainer_g1_wins": 0.0}, {"name": "クロワデュノール", "sex": "牡", "trainer": "斉藤 崇史", "age": 4.0, "sex_f": 0.0, "weight": 58.0, "recent3_avg_finish": 4.0, "g1_wins": 4.0, "g1_place_rate": 0.667, "last_g1_finish": 5.0, "long_win_rate": 0.4, "nakayama_top3_rate": 1.0, "ran_2500": 1.0, "trainer_g1_wins": 4.0}, {"name": "コスモキュランダ", "sex": "牡", "trainer": "加藤 士津八", "age": 5.0, "sex_f": 0.0, "weight": 58.0, "recent3_avg_finish": 9.67, "g1_wins": 0.0, "g1_place_rate": 0.2, "last_g1_finish": 10.0, "long_win_rate": 0.0, "nakayama_top3_rate": 0.625, "ran_2500": 1.0, "trainer_g1_wins": 0.0}, {"name": "ジュウリョクピエロ", "sex": "牝", "trainer": "寺島 良", "age": 3.0, "sex_f": 1.0, "weight": 54.0, "recent3_avg_finish": 5.5, "g1_wins": 1.0, "g1_place_rate": 0.5, "last_g1_finish": 10.0, "long_win_rate": 0.5, "nakayama_top3_rate": 0.0, "ran_2500": 1.0, "trainer_g1_wins": 1.0}, {"name": "シートゥサミット", "sex": "牡", "trainer": "吉岡 辰弥", "age": 3.0, "sex_f": 0.0, "weight": 56.0, "recent3_avg_finish": 4.0, "g1_wins": 0.0, "g1_place_rate": 0.0, "last_g1_finish": 5.0, "long_win_rate": 0.0, "nakayama_top3_rate": 0.0, "ran_2500": 1.0, "trainer_g1_wins": 2.0}, {"name": "スティンガーグラス", "sex": "牡", "trainer": "友道 康夫", "age": 5.0, "sex_f": 0.0, "weight": 58.0, "recent3_avg_finish": 5.5, "g1_wins": 0.0, "g1_place_rate": 0.0, "last_g1_finish": 10.0, "long_win_rate": 0.2, "nakayama_top3_rate": 0.0, "ran_2500": 1.0, "trainer_g1_wins": 5.0}, {"name": "タガノデュード", "sex": "牡", "trainer": "宮 徹", "age": 5.0, "sex_f": 0.0, "weight": 58.0, "recent3_avg_finish": 7.0, "g1_wins": 0.0, "g1_place_rate": 0.0, "last_g1_finish": 7.0, "long_win_rate": 0.0, "nakayama_top3_rate": 0.0, "ran_2500": 1.0, "trainer_g1_wins": 0.0}, {"name": "ダノンデサイル", "sex": "牡", "trainer": "安田 翔伍", "age": 5.0, "sex_f": 0.0, "weight": 58.0, "recent3_avg_finish": 2.33, "g1_wins": 2.0, "g1_place_rate": 0.8, "last_g1_finish": 3.0, "long_win_rate": 0.25, "nakayama_top3_rate": 1.0, "ran_2500": 1.0, "trainer_g1_wins": 3.0}, {"name": "バステール", "sex": "牡", "trainer": "斉藤 崇史", "age": 3.0, "sex_f": 0.0, "weight": 56.0, "recent3_avg_finish": 5.0, "g1_wins": 0.0, "g1_place_rate": 0.667, "last_g1_finish": 2.0, "long_win_rate": 0.0, "nakayama_top3_rate": 0.333, "ran_2500": 1.0, "trainer_g1_wins": 4.0}, {"name": "ファミリータイム", "sex": "牡", "trainer": "石坂 公一", "age": 5.0, "sex_f": 0.0, "weight": 58.0, "recent3_avg_finish": 5.67, "g1_wins": 0.0, "g1_place_rate": 0.0, "last_g1_finish": 6.0, "long_win_rate": 0.2, "nakayama_top3_rate": 0.0, "ran_2500": 1.0, "trainer_g1_wins": 0.0}, {"name": "ヘデントール", "sex": "牡", "trainer": "木村 哲也", "age": 5.0, "sex_f": 0.0, "weight": 58.0, "recent3_avg_finish": 6.0, "g1_wins": 1.0, "g1_place_rate": 0.5, "last_g1_finish": 8.0, "long_win_rate": 0.25, "nakayama_top3_rate": 0.0, "ran_2500": 1.0, "trainer_g1_wins": 8.0}, {"name": "マイネルエンペラー", "sex": "牡", "trainer": "清水 久詞", "age": 6.0, "sex_f": 0.0, "weight": 58.0, "recent3_avg_finish": 5.33, "g1_wins": 0.0, "g1_place_rate": 0.0, "last_g1_finish": 10.0, "long_win_rate": 0.1, "nakayama_top3_rate": 0.333, "ran_2500": 1.0, "trainer_g1_wins": 0.0}, {"name": "マスカレードボール", "sex": "牡", "trainer": "手塚 貴久", "age": 4.0, "sex_f": 0.0, "weight": 58.0, "recent3_avg_finish": 7.0, "g1_wins": 1.0, "g1_place_rate": 0.571, "last_g1_finish": 4.0, "long_win_rate": 0.0, "nakayama_top3_rate": 0.5, "ran_2500": 1.0, "trainer_g1_wins": 1.0}, {"name": "メイショウタバル", "sex": "牡", "trainer": "石橋 守", "age": 5.0, "sex_f": 0.0, "weight": 58.0, "recent3_avg_finish": 4.33, "g1_wins": 2.0, "g1_place_rate": 0.333, "last_g1_finish": 10.0, "long_win_rate": 0.429, "nakayama_top3_rate": 0.0, "ran_2500": 1.0, "trainer_g1_wins": 2.0}, {"name": "レガレイラ", "sex": "牝", "trainer": "木村 哲也", "age": 5.0, "sex_f": 1.0, "weight": 56.0, "recent3_avg_finish": 4.67, "g1_wins": 3.0, "g1_place_rate": 0.4, "last_g1_finish": 3.0, "long_win_rate": 0.333, "nakayama_top3_rate": 0.5, "ran_2500": 1.0, "trainer_g1_wins": 8.0}, {"name": "ロブチェン", "sex": "牡", "trainer": "杉山 晴紀", "age": 3.0, "sex_f": 0.0, "weight": 56.0, "recent3_avg_finish": 4.0, "g1_wins": 3.0, "g1_place_rate": 0.75, "last_g1_finish": 10.0, "long_win_rate": 0.667, "nakayama_top3_rate": 1.0, "ran_2500": 1.0, "trainer_g1_wins": 4.0}, {"name": "ゴリアット", "sex": "", "trainer": "", "age": null, "sex_f": null, "weight": 58.0, "recent3_avg_finish": 6.0, "g1_wins": 0.0, "g1_place_rate": 0.0, "last_g1_finish": 6.0, "long_win_rate": 0.0, "nakayama_top3_rate": 0.0, "ran_2500": 1.0, "trainer_g1_wins": null}], "jockeys": {"武豊": 7, "C.ルメール": 11, "川田将雅": 4, "横山典弘": 1, "戸崎圭太": 6, "C.デムーロ": 3, "松山弘平": 7, "藤岡佑介": 1, "J.モレイラ": 4, "W.ビュイック": 1, "北村友一": 4, "D.レーン": 2, "横山和生": 2, "坂井瑠星": 3, "団野大成": 1, "菱田裕二": 1, "津村明秀": 1, "J.マクドナルド": 1, "菅原明良": 1, "西村淳也": 1, "岩田望来": 2, "R.キング": 1, "A.シュタルケ": 1, "三浦皇成": 1, "M.バルザローナ": 2, "今村聖奈": 1}};
+const WAKU = {1:['#fff','#111'],2:['#111','#fff'],3:['#e3262d','#fff'],4:['#1f63c6','#fff'],5:['#f5d417','#111'],6:['#1d9a4a','#fff'],7:['#f28c1b','#111'],8:['#f39ac0','#111']};
+const KEY = 'arima2026-maker-v1';
+const E = D.entries;
+const norm = s => (s||'').normalize('NFKC').replace(/\s/g,'');
+const J = {}; for (const [k,v] of Object.entries(D.jockeys)) J[norm(k)] = v;
+const fresh = () => ({budget:10000, minev:1.15, blend:0.3, rows:E.map(()=>({on:true,gate:'',num:'',jockey:'',tan:'',fuku:''})), pairs:{}});
+let S = fresh();
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.rows && s.rows.length === E.length) S = Object.assign(fresh(), s); } catch(e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) {} };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $ = id => document.getElementById(id);
+const pct = x => (x*100).toFixed(x < 0.1 ? 1 : 1) + '%';
+const num = v => { const x = parseFloat(v); return isFinite(x) ? x : NaN; };
+
+$('jlist').innerHTML = Object.keys(D.jockeys).sort((a,b)=>D.jockeys[b]-D.jockeys[a]).map(k=>`<option value="${esc(k)}">`).join('');
+
+function card() {
+  $('card').tBodies[0].innerHTML = E.map((e,i)=>{
+    const r = S.rows[i];
+    const g = parseInt(r.gate), wc = WAKU[g] || ['transparent','inherit'];
+    return `<tr id="r${i}" class="${r.on?'':'off'}">
+<td><input type="checkbox" class="chk" data-i="${i}" data-k="on" ${r.on?'checked':''} aria-label="${esc(e.name)} 出走"></td>
+<td><input type="number" class="n" min="1" max="8" data-i="${i}" data-k="gate" value="${esc(r.gate)}" inputmode="numeric" aria-label="枠" style="border-color:${g?'#222':''};background:${wc[0]};color:${g?wc[1]:''}"></td>
+<td><input type="number" class="n" min="1" max="18" data-i="${i}" data-k="num" value="${esc(r.num)}" inputmode="numeric" aria-label="馬番"></td>
+<td><span class="horse">${esc(e.name)}</span><br><span class="sub">${esc(e.sex)}${e.age??''} ${e.weight??''}kg ${esc(e.trainer)}</span></td>
+<td><div class="prob"><div class="bar" id="b${i}"></div><span class="num" id="p${i}"></span></div></td>
+<td><input type="text" class="j" list="jlist" data-i="${i}" data-k="jockey" value="${esc(r.jockey)}" aria-label="騎手"></td>
+<td><input type="number" class="o" min="1" step="0.1" data-i="${i}" data-k="tan" value="${esc(r.tan)}" inputmode="decimal" aria-label="単勝オッズ"></td>
+<td><input type="number" class="o" min="1" step="0.1" data-i="${i}" data-k="fuku" value="${esc(r.fuku)}" inputmode="decimal" aria-label="複勝オッズ下限"></td>
+</tr>`;
+  }).join('');
+}
+
+function softmax(s){ const m = Math.max(...s); const e = s.map(x=>Math.exp(x-m)); const t = e.reduce((a,b)=>a+b,0); return e.map(x=>x/t); }
+
+function model(idx) {
+  const rows = idx.map(i=>S.rows[i]);
+  const odds = rows.map(r=>num(r.tan));
+  const hasOdds = idx.length > 1 && odds.every(o=>o>1);
+  let pop = idx.map(()=>NaN);
+  if (hasOdds) { const ord = odds.map((o,k)=>[o,k]).sort((a,b)=>a[0]-b[0]); ord.forEach(([o,k],r)=>pop[k]=r+1); }
+  const W = D.weights[hasOdds ? 'market' : 'form'];
+  const raw = f => idx.map((i,k)=>{
+    const e = E[i], r = S.rows[i];
+    if (f === 'log_odds') return NaN;               // 学習時に無かった列は使わない
+    if (f === 'log_pop') return Math.log(pop[k]);
+    if (f === 'gate') return num(r.gate);
+    if (f === 'jockey_g1_wins') return r.jockey ? (J[norm(r.jockey)] || 0) : NaN;
+    const v = e[f]; return v == null ? NaN : v;
+  });
+  const score = idx.map(()=>0);
+  for (const [f,w] of Object.entries(W)) {
+    const v = raw(f), ok = v.filter(isFinite);
+    const mean = ok.length ? ok.reduce((a,b)=>a+b,0)/ok.length : 0;
+    const x = v.map(t=>isFinite(t)?t:mean);
+    const m2 = x.reduce((a,b)=>a+b,0)/x.length;
+    const sd = Math.sqrt(x.reduce((a,b)=>a+(b-m2)**2,0)/x.length);
+    x.forEach((t,k)=>{ if (sd > 1e-9) score[k] += w*(t-m2)/sd; });
+  }
+  const pm = softmax(score);
+  if (!hasOdds) return {p:pm, pm, po:null, hasOdds};
+  const inv = odds.map(o=>1/o), t = inv.reduce((a,b)=>a+b,0), po = inv.map(x=>x/t);
+  const a = S.blend;
+  const mix = pm.map((x,k)=>Math.exp(a*Math.log(x)+(1-a)*Math.log(po[k])));
+  const tt = mix.reduce((a,b)=>a+b,0);
+  return {p:mix.map(x=>x/tt), pm, po, hasOdds};
+}
+
+function harville(p) {
+  const n = p.length, P12 = [], top2 = Array(n).fill(0), top3 = Array(n).fill(0), T = [];
+  for (let i=0;i<n;i++){ P12[i]=[]; for (let j=0;j<n;j++){ P12[i][j] = i===j?0:p[i]*p[j]/Math.max(1-p[i],1e-12); top2[i]+=P12[i][j]; top2[j]+=P12[i][j]; } }
+  for (let i=0;i<n;i++) for (let j=0;j<n;j++){ if (i===j) continue; const rest = Math.max(1-p[i]-p[j],1e-12);
+    for (let k=0;k<n;k++){ if (k===i||k===j) continue; const v = P12[i][j]*p[k]/rest; if (v>1e-7) T.push([i,j,k,v]); top3[i]+=v; top3[j]+=v; top3[k]+=v; } }
+  return {P12, top2, top3, T};
+}
+
+function bets(p, idx) {
+  const n = p.length, H = harville(p), out = {};
+  const nm = k => E[idx[k]].name;
+  const place = n <= 7 ? H.top2 : H.top3;
+  const by = (arr,k) => arr.sort((a,b)=>b.v-a.v).slice(0,k);
+  out['単勝'] = by(p.map((v,k)=>({c:[k],v})),3);
+  out['複勝'] = by(place.map((v,k)=>({c:[k],v})),3);
+  out['応援馬券'] = out['複勝'];
+  const um=[], ut=[], wd={}, tr={};
+  for (let i=0;i<n;i++) for (let j=0;j<n;j++){ if(i===j) continue; ut.push({c:[i,j],v:H.P12[i][j]}); if(i<j) um.push({c:[i,j],v:H.P12[i][j]+H.P12[j][i]}); }
+  for (const [i,j,k,v] of H.T){ for (const [a,b] of [[i,j],[i,k],[j,k]]){ const key=Math.min(a,b)+'-'+Math.max(a,b); wd[key]=(wd[key]||0)+v; } const s=[i,j,k].sort((x,y)=>x-y).join('-'); tr[s]=(tr[s]||0)+v; }
+  out['馬連'] = by(um,6);
+  out['馬単'] = by(ut,3);
+  out['ワイド'] = by(Object.entries(wd).map(([k,v])=>({c:k.split('-').map(Number),v})),6);
+  out['3連複'] = by(Object.entries(tr).map(([k,v])=>({c:k.split('-').map(Number),v})),3);
+  out['3連単'] = by(H.T.map(([i,j,k,v])=>({c:[i,j,k],v})),3);
+  const gates = idx.map(i=>parseInt(S.rows[i].gate));
+  if (gates.every(g=>g>=1&&g<=8)) {
+    const wk = {}; for (const x of um){ const key=[gates[x.c[0]],gates[x.c[1]]].sort().join('-'); wk[key]=(wk[key]||0)+x.v; }
+    out['枠連'] = by(Object.entries(wk).map(([k,v])=>({c:k,v,waku:true})),3);
+  }
+  return {out, place, nm};
+}
+
+const ORDER = ['単勝','複勝','応援馬券','枠連','馬連','馬単','ワイド','3連複','3連単'];
+const UN = {'馬連':1,'ワイド':1,'3連複':1};
+
+function render() {
+  const idx = E.map((_,i)=>i).filter(i=>S.rows[i].on);
+  $('blendv').textContent = Math.round(S.blend*100) + '%(残りはオッズ)';
+  E.forEach((_,i)=>{ $('b'+i).style.width='0'; $('p'+i).textContent=''; $('r'+i).className = S.rows[i].on?'':'off'; });
+  if (idx.length < 2) { $('tickets').innerHTML='<p class="note">出走馬を2頭以上選んでください。</p>'; $('bets').innerHTML=''; $('total').innerHTML=''; return; }
+  const M = model(idx), p = M.p, mx = Math.max(...p);
+  idx.forEach((i,k)=>{ $('b'+i).style.width = (p[k]/mx*100)+'%'; $('p'+i).textContent = pct(p[k]); });
+  $('mode').textContent = M.hasOdds ? '計算: 成績+人気のモデルとオッズを混合' : '計算: 成績だけのモデル(オッズ未入力)';
+  const {out, place, nm} = bets(p, idx);
+  const label = (bet,x) => x.waku ? '枠'+x.c : x.c.map(nm).join(bet==='馬単'||bet==='3連単'?' → ':' - ');
+  $('bets').innerHTML = ORDER.map(bet=>{
+    if (!out[bet]) return `<div class="bet"><h3>${bet}</h3><p class="note">枠をすべて入力すると出ます。</p></div>`;
+    return `<div class="bet"><h3>${bet}</h3><ol>${out[bet].map((x,r)=>{
+      const pk = bet+':'+x.c.map(k=>E[idx[k]].name).join('|');
+      const inp = (bet==='馬連'||bet==='ワイド') ? `<input type="number" min="1" step="0.1" placeholder="${bet==='ワイド'?'下限':'オッズ'}" data-pair="${esc(pk)}" value="${esc(S.pairs[pk]||'')}" aria-label="${esc(label(bet,x))} オッズ" inputmode="decimal">` : '';
+      return `<li class="${r===0?'pick':''}">${esc(label(bet,x))} <span class="sub">${pct(x.v)}</span>${inp}</li>`; }).join('')}</ol></div>`;
+  }).join('');
+
+  // 期待値の判定
+  const cands = [];
+  idx.forEach((i,k)=>{
+    const r = S.rows[i], t = num(r.tan), f = num(r.fuku);
+    if (t>1) cands.push({bet:'単勝', name:E[i].name, pr:p[k], o:t});
+    if (f>1) cands.push({bet:'複勝', name:E[i].name, pr:place[k], o:f});
+  });
+  for (const bet of ['馬連','ワイド']) for (const x of out[bet]) {
+    const pk = bet+':'+x.c.map(k=>E[idx[k]].name).join('|'), o = num(S.pairs[pk]);
+    if (o>1) cands.push({bet, name:x.c.map(nm).join(' - '), pr:x.v, o});
+  }
+  const B = Math.max(0, num(S.budget)||0), good = cands.filter(c=>c.pr*c.o>=S.minev).sort((a,b)=>b.pr*b.o-a.pr*a.o);
+  const picks = []; let total = 0;
+  for (const c of good) {
+    const kel = Math.max(0,(c.pr*c.o-1)/(c.o-1))/4;
+    const st = Math.floor(Math.min(B*kel, B*0.10)/100)*100;
+    if (st < 100 || total+st > B*0.30) continue;
+    picks.push({...c, st}); total += st;
+  }
+  S._picks = picks;
+  if (!M.hasOdds) {
+    $('evnote').textContent = 'まだオッズが入っていません。出走馬の単勝・複勝(下限)を全頭入れると、期待値と賭け金の目安が出ます(発売は12月26日から)。';
+    $('tickets').innerHTML = ''; $('total').innerHTML = ''; return;
+  }
+  $('evnote').textContent = `期待値 ${S.minev} 以上の馬券だけを、予算 ${B.toLocaleString()}円 に対してケリー基準の1/4で配分しています。`;
+  if (!picks.length) {
+    const best = cands.sort((a,b)=>b.pr*b.o-a.pr*a.o).slice(0,3);
+    $('tickets').innerHTML = `<div class="tk"><span class="k">見送り</span><span>期待値が基準を超える馬券がありません。</span><span></span><span class="d">期待値が高い順: ${best.map(c=>esc(`${c.bet} ${c.name} ${(c.pr*c.o).toFixed(2)}`)).join(' / ')}</span></div>`;
+    $('total').innerHTML = ''; return;
+  }
+  $('tickets').innerHTML = picks.map(c=>`<div class="tk"><span class="k">${c.bet}</span><span class="horse">${esc(c.name)}</span><span class="y">${c.st.toLocaleString()}円</span><span class="d">的中確率 ${pct(c.pr)} × オッズ ${c.o} = 期待値 ${(c.pr*c.o).toFixed(2)}</span></div>`).join('');
+  $('total').innerHTML = `<span>合計</span><span class="big">${total.toLocaleString()}円</span><span class="note">予算の${Math.round(total/B*100)}% ・ 残りは使わない</span>`;
+}
+
+function onInput(ev) {
+  const t = ev.target;
+  if (t.dataset.pair) { S.pairs[t.dataset.pair] = t.value; save(); renderLater(t); return; }
+  if (t.dataset.i != null) { const r = S.rows[+t.dataset.i]; r[t.dataset.k] = t.type==='checkbox' ? t.checked : t.value;
+    if (t.dataset.k==='gate') { const g=parseInt(t.value), wc=WAKU[g]; t.style.background = wc?wc[0]:''; t.style.color = wc?wc[1]:''; t.style.borderColor = wc?'#222':''; } }
+  if (t.id==='budget') S.budget = t.value;
+  if (t.id==='minev') S.minev = num(t.value) || 1.15;
+  if (t.id==='blend') S.blend = num(t.value);
+  save(); render();
+}
+// 馬連・ワイドの入力欄は描き直すとフォーカスが外れるので、入力が止まってから描き直す
+let timer; function renderLater(){ clearTimeout(timer); timer = setTimeout(()=>{ const a=document.activeElement?.dataset?.pair; render(); if(a){ const el=[...document.querySelectorAll('[data-pair]')].find(x=>x.dataset.pair===a); if(el){ el.focus(); const v=el.value; el.value=''; el.value=v; } } }, 700); }
+
+card();
+$('budget').value = S.budget; $('minev').value = S.minev; $('blend').value = S.blend;
+document.addEventListener('input', onInput);
+$('clear').addEventListener('click', ()=>{ S.rows.forEach(r=>{r.tan='';r.fuku='';}); S.pairs={}; save(); card(); render(); });
+$('reset').addEventListener('click', ()=>{ S = fresh(); save(); card(); $('budget').value=S.budget; $('minev').value=S.minev; $('blend').value=S.blend; render(); });
+$('copy').addEventListener('click', async ()=>{
+  const lines = (S._picks||[]).map(c=>`${c.bet} ${c.name} ${c.st}円`);
+  const text = lines.length ? '有馬記念 買い目\n' + lines.join('\n') : '有馬記念: 見送り';
+  try { await navigator.clipboard.writeText(text); $('copied').textContent = 'コピーしました'; } catch(e) { $('copied').textContent = 'コピーできませんでした。画面の買い目をメモしてください'; }
+});
+render();
+}
+</script>
+</body>
+</html>
