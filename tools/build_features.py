@@ -27,16 +27,26 @@ def is_jump(r):
     return r["surface"] not in ("芝", "ダ") or "ジャンプ" in r["race"] or "障害" in r["race"]
 
 
-def load(path="data/jyusyo_results.csv"):
+# 重賞以外の全レース(tools/fetch_all_races.py)も馬ごとの成績に使うか。検証で効果を確かめてから有効にする
+USE_ALL_RESULTS = False
+
+
+def load(path="data/jyusyo_results.csv", include_all=None):
+    include_all = USE_ALL_RESULTS if include_all is None else include_all
     rows = []
     with open(path, encoding="utf-8") as f:
-        for r in csv.DictReader(f):
-            if is_jump(r):
-                continue  # 障害戦は平地の実績に混ぜない
-            r["d"] = date.fromisoformat(r["date"])
-            r["grade"], r["dist"] = int(r["grade"]), int(r["dist"] or 0)
-            r["fin"] = int(r["finish"]) if r["finish"] else None
-            rows.append(r)
+        src = list(csv.DictReader(f))
+    if include_all:
+        import fetch_all_races
+        seen = {(r["date"], r["horse"]) for r in src}
+        src += [r for r in fetch_all_races.read_all() if (r["date"], r["horse"]) not in seen and r["grade"] == "0"]
+    for r in src:
+        if is_jump(r):
+            continue  # 障害戦は平地の実績に混ぜない
+        r["d"] = date.fromisoformat(r["date"])
+        r["grade"], r["dist"] = int(r["grade"]), int(r["dist"] or 0)
+        r["fin"] = int(r["finish"]) if r["finish"] else None
+        rows.append(r)
     rows.sort(key=lambda r: r["d"])
     # 脚質・展開: 1コーナー通過順位/頭数(小さいほど前に行く)、上がり3Fのレース内順位/頭数(小さいほど速い)
     by_race = defaultdict(list)
@@ -133,7 +143,7 @@ def build_train(rows, by_horse, g1w, path="data/train_races.csv", target=None, i
         races[(r["date"], r["race"])].append(r)
     out = []
     for (dt, name), rs in sorted(races.items()):
-        if not target(rs[0]) or (not include_2yo and any(x["age"] == "2" for x in rs)):
+        if rs[0]["grade"] == 0 or not target(rs[0]) or (not include_2yo and any(x["age"] == "2" for x in rs)):
             continue
         if sum(x["fin"] == 1 for x in rs) != 1:
             continue  # 同着などは除外
