@@ -3,6 +3,7 @@
 生HTMLは大きい(1日400KB前後)のでキャッシュしない。月単位で保存し、保存済みの月は飛ばす(途中で止めても再開できる)。
 その月が終わっていない(今月)ときは毎回取り直す。
 使い方: python tools/fetch_all_races.py 2026 2019   (新しい年から古い年へ)"""
+from concurrent.futures import ThreadPoolExecutor
 import csv
 import gzip
 import os
@@ -96,16 +97,12 @@ def main(y_from, y_to):
             # 今月は pw01skl00、過去の月は pw01skl10(JRAページのJSと同じ規則)
             mp = post(f"pw01skl{'00' if current else '10'}{y}{mth:02d}/{op[key]}")
             days = sorted(set(re.findall(r"'(pw01srl10(\d\d)\d{8}(\d{8})/\w\w)'", mp)))
-            rows = []
-            for c, vc, ymd in days:
-                if not ymd.startswith(f"{y}{mth:02d}"):
-                    continue
-                lst = post(c)
-                ses = re.search(r"'(pw01ses" + c[7:-3] + r"/\w\w)'", lst)
-                if not ses:
-                    continue
-                rows += parse_day(post(ses.group(1)), ymd, VENUE.get(vc, vc))
-                time.sleep(0.3)
+            def one(day):
+                c, vc, ymd = day
+                ses = re.search(r"'(pw01ses" + c[7:-3] + r"/\w\w)'", post(c))
+                return parse_day(post(ses.group(1)), ymd, VENUE.get(vc, vc)) if ses else []
+            with ThreadPoolExecutor(3) as ex:  # 3並列(JRAに負荷をかけすぎない程度)
+                rows = [r for rs in ex.map(one, [d for d in days if d[2].startswith(f"{y}{mth:02d}")]) for r in rs]
             if not days:
                 print(f"{y}-{mth:02d}: 開催日の一覧が取れませんでした", flush=True)
                 continue
