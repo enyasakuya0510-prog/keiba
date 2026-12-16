@@ -119,10 +119,10 @@ def predict(t, by_horse, g1w):
     if has_odds:
         for rank, i in enumerate(np.argsort([r["tan"] for r in runners]), 1):
             runners[i]["popularity"] = rank
+    going = raceday.current_going(t["ymd"], VENUE.get(t["venue_code"], ""))
     for r in runners:
         r["sex_f"] = int(r.get("sex") == "牝")
-        r.update(bf.horse_features(by_horse.get(r["horse"], []), t["day"]))
-        r.update(bf.people_features(g1w, r.get("jockey", ""), r.get("trainer", ""), t["day"]))
+        bf.runner_features(r, by_horse, g1w, t["day"], going)
     runners = [{k: ("" if v is None else str(v)) for k, v in r.items()} for r in runners]
     hist = load_train(t)
     model = ConditionalLogit(30.0, has_odds).fit(hist)

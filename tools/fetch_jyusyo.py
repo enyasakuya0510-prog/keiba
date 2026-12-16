@@ -36,10 +36,12 @@ def parse_result(t):
             alt = re.search(r'alt="(\d)"', tr)
             if len(tds) == 15 and re.fullmatch(SEX, tds[4]):
                 d = dict(place=tds[0], horse=tds[3], age=tds[4], weight=tds[5], jockey=tds[7],
-                         trainer=tds[13], pop=tds[14], waku=alt.group(1) if alt else "", num=tds[2], f3=tds[10])
+                         trainer=tds[13], pop=tds[14], waku=alt.group(1) if alt else "", num=tds[2], f3=tds[10],
+                         h_weight=f"{tds[11]} ({tds[12]})")
             elif len(tds) == 15 and tds[0].isdigit() and tds[5] in ("牡", "牝", "せん", "セン") and tds[6].isdigit():
                 d = dict(place=tds[0], horse=tds[4], age=tds[5] + tds[6], weight=tds[7], jockey=tds[8],
-                         trainer=tds[13], pop=tds[14], waku=tds[1], num=tds[2])
+                         trainer=tds[13], pop=tds[14], waku=tds[1], num=tds[2],
+                         h_weight=f"{tds[11]} ({tds[12]})")
         else:
             w = re.search(r"/waku/(\d)\.png", tr)
             d["waku"] = w.group(1) if w else ""
@@ -49,6 +51,19 @@ def parse_result(t):
         if "horse" in d and re.fullmatch(SEX, d.get("age", "")):
             out.append(d)
     return out
+
+def parse_going(t):
+    """馬場状態(良/稍重/重/不良)。新形式は「芝||良」、旧形式は「芝：良」。"""
+    s = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "|", t))
+    m = re.search(r"(?:芝|ダート|ダ)[|：: ]{0,12}(良|稍重|重|不良)", s)
+    return m.group(1) if m else ""
+
+def split_hw(x):
+    m = re.match(r"\s*(\d{3})[^\d+\-±]*([+\-±]?\d+)?", x or "")
+    if not m:
+        return "", ""
+    ch = (m.group(2) or "").replace("±", "")
+    return m.group(1), ch
 
 BET_TYPES = {"win": "単勝", "place": "複勝", "wakuren": "枠連", "wide": "ワイド", "umaren": "馬連",
              "umatan": "馬単", "trio": "3連複", "tierce": "3連単"}
@@ -88,12 +103,13 @@ def parse_list(t, year):
                           href=href))
     return races
 
-def result_row(r, d, n):
+def result_row(r, d, n, going=""):
+    hw, hc = split_hw(d.get("h_weight", ""))
     return [r["date"], r["race"], r["grade"], r["venue"], r["surface"], r["dist"], d["horse"],
             d["place"] if d["place"].isdigit() else "", n, d.get("pop", ""),
             re.sub(r"\D", "", d["age"]), re.sub(r"\d", "", d["age"]), d.get("waku", ""),
             re.sub(r"[^\d.]", "", d.get("weight", "")), d.get("jockey", ""), d.get("trainer", ""), d.get("num", ""),
-            d.get("c1", ""), d.get("c4", ""), re.sub(r"[^\d.]", "", d.get("f3", ""))]
+            d.get("c1", ""), d.get("c4", ""), re.sub(r"[^\d.]", "", d.get("f3", "")), going, hw, hc]
 
 
 def update(y):
@@ -117,7 +133,7 @@ def update(y):
             for bet, combo, yen in parse_refund(page):
                 pw.writerow([f'{r["date"]}_{r["race"]}', bet, combo, yen])
             for d in rows:
-                w.writerow(result_row(r, d, len(rows)))
+                w.writerow(result_row(r, d, len(rows), parse_going(page)))
             added.append(f'{r["date"]} {r["race"]}')
     return added
 
@@ -132,7 +148,7 @@ if __name__ == "__main__":
     pw.writerow(["race_id", "bet", "combo", "yen"])
     with open("data/jyusyo_results.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f, lineterminator="\n")
-        w.writerow("date,race,grade,venue,surface,dist,horse,finish,field,popularity,age,sex,gate,weight,jockey,trainer,num,corner1,corner4,f3".split(","))
+        w.writerow("date,race,grade,venue,surface,dist,horse,finish,field,popularity,age,sex,gate,weight,jockey,trainer,num,corner1,corner4,f3,going,hweight,hw_change".split(","))
         for y in range(y0, y1 + 1):
             lst = parse_list(get(f"{ROOT}/datafile/seiseki/replay/{y}/jyusyo.html"), y)
             n = 0
@@ -144,7 +160,7 @@ if __name__ == "__main__":
                 for bet, combo, yen in parse_refund(page):
                     pw.writerow([f'{r["date"]}_{r["race"]}', bet, combo, yen])
                 for d in rows:
-                    w.writerow(result_row(r, d, len(rows)))
+                    w.writerow(result_row(r, d, len(rows), parse_going(page)))
                 n += bool(rows)
             f.flush()
             print(y, "races", len(lst), "with results", n, flush=True)

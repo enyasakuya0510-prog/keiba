@@ -12,7 +12,7 @@ from datetime import date, timedelta
 
 FEATURE_COLS = ["recent3_avg_finish", "g1_wins", "g1_place_rate", "last_g1_finish",
                 "long_win_rate", "nakayama_top3_rate", "ran_2500", "jockey_g1_wins", "trainer_g1_wins",
-                "front_ratio", "late_speed"]
+                "front_ratio", "late_speed", "wet_fit", "hw_abs", "hweight"]
 TRAIN_COLS = ["race_id", "year", "date", "race", "grade", "surface", "dist", "is_arima", "is_2yo", "horse", "finish", "popularity",
               "age", "sex", "sex_f", "gate", "num", "weight", "jockey", "trainer"] + FEATURE_COLS
 ARIMA_2026 = date(2026, 12, 27)
@@ -47,6 +47,7 @@ def load(path="data/jyusyo_results.csv"):
         f3 = sorted(float(r["f3"]) for r in rs if r.get("f3"))
         for r in rs:
             r["pos"] = int(r["corner1"]) / n if r.get("corner1") else None
+            r["fr"] = r["fin"] / n if r["fin"] else None
             r["f3r"] = (f3.index(float(r["f3"])) + 1) / len(f3) if r.get("f3") and len(f3) > 3 else None
     by_horse, g1_wins_by = defaultdict(list), defaultdict(list)
     for r in rows:
@@ -57,8 +58,17 @@ def load(path="data/jyusyo_results.csv"):
     return rows, by_horse, g1_wins_by
 
 
-def horse_features(runs, asof):
-    """その馬の重賞出走のうち asof より前だけを使う。"""
+WET = ("稍重", "重", "不良")
+
+
+def race_day_features(going="", hweight="", hw_change=""):
+    """当日の馬場・馬体重(発表前なら空欄=欠損)。"""
+    return dict(hw_abs=abs(int(hw_change)) if str(hw_change).lstrip("+-").isdigit() else "",
+                hweight=hweight or "")
+
+
+def horse_features(runs, asof, going=""):
+    """その馬の重賞出走のうち asof より前だけを使う。going が道悪なら道悪適性(wet_fit)も計算。"""
     past = [r for r in runs if r["d"] < asof]
     out = {c: "" for c in FEATURE_COLS}
     if not past:
@@ -84,6 +94,14 @@ def horse_features(runs, asof):
     f3r = [r["f3r"] for r in past if r["d"] >= asof - timedelta(days=365) and r["f3r"] is not None][-3:]
     if f3r:
         out["late_speed"] = round(sum(f3r) / len(f3r), 3)
+    # 道悪適性: 良馬場での着順比 - 道悪での着順比(大きいほど道悪で走る)。当日良馬場なら0
+    if going in WET:
+        wet = [r["fr"] for r in past if r.get("going") in WET and r["fr"] is not None]
+        dry = [r["fr"] for r in past if r.get("going") == "良" and r["fr"] is not None]
+        if wet and dry:
+            out["wet_fit"] = round(sum(dry) / len(dry) - sum(wet) / len(wet), 3)
+    else:
+        out["wet_fit"] = 0
     return out
 
 
@@ -94,6 +112,14 @@ def people_features(g1_wins_by, jockey, trainer, asof, years=3):
         return sum(lo <= d < asof for d in g1_wins_by.get(key, []))
     return dict(jockey_g1_wins=cnt("J" + norm(jockey)) if jockey else "",
                 trainer_g1_wins=cnt("T" + norm(trainer)) if trainer else "")
+
+
+def runner_features(r, by_horse, g1w, asof, going=""):
+    """当日用: 出走馬1頭の特徴量をまとめて付ける(r に hweight/hw_change があれば馬体重も)。"""
+    r.update(horse_features(by_horse.get(r["horse"], []), asof, going))
+    r.update(people_features(g1w, r.get("jockey", ""), r.get("trainer", ""), asof))
+    r.update(race_day_features(going, r.get("hweight", ""), r.get("hw_change", "")))
+    return r
 
 
 def is_target(r):
@@ -119,7 +145,8 @@ def build_train(rows, by_horse, g1w, path="data/train_races.csv", target=None, i
                      is_arima=int(name == "有馬記念"), is_2yo=int(all(y["age"] == "2" for y in rs)), horse=x["horse"], finish=x["finish"],
                      popularity=x["popularity"], age=x["age"], sex=x["sex"], sex_f=int(x["sex"] == "牝"),
                      gate=x["gate"], num=x["num"], weight=x["weight"], jockey=x["jockey"], trainer=x["trainer"])
-            f.update(horse_features(by_horse[x["horse"]], d))
+            f.update(horse_features(by_horse[x["horse"]], d, x.get("going", "")))
+            f.update(race_day_features(x.get("going", ""), x.get("hweight", ""), x.get("hw_change", "")))
             f.update(people_features(g1w, x["jockey"], x["trainer"], d))
             out.append(f)
     with open(path, "w", newline="", encoding="utf-8") as fh:
@@ -128,13 +155,15 @@ def build_train(rows, by_horse, g1w, path="data/train_races.csv", target=None, i
     print(f"{path}: {len(ids)}レース / {len(out)}頭 (うち有馬記念 {len({o['race_id'] for o in out if o['is_arima']})}レース)")
 
 
-def fill_entries(by_horse, g1w, path="data/arima_2026_entries.csv"):
+def fill_entries(by_horse, g1w, path="data/arima_2026_entries.csv", going=""):
+    """going: 当日の馬場(空なら良とみなす)。出走表に hweight/hw_change 列があれば使う。"""
     with open(path, encoding="utf-8") as f:
         rd = csv.DictReader(f)
         cols, rows = rd.fieldnames, list(rd)
     cols = cols + [c for c in FEATURE_COLS if c not in cols]
     for r in rows:
-        r.update(horse_features(by_horse.get(r["horse"], []), ARIMA_2026))
+        r.update(horse_features(by_horse.get(r["horse"], []), ARIMA_2026, going))
+        r.update(race_day_features(going, r.get("hweight_today", ""), r.get("hw_change_today", "")))
         r.update(people_features(g1w, r.get("jockey", ""), r.get("trainer", ""), ARIMA_2026))
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, cols, lineterminator="\n", extrasaction="ignore"); w.writeheader(); w.writerows(rows)

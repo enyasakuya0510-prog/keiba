@@ -20,7 +20,7 @@ from datetime import date
 import numpy as np
 
 sys.path.insert(0, "tools")
-from build_features import horse_features, load, people_features  # noqa: E402
+from build_features import load, runner_features  # noqa: E402
 from keiba.bets import order_probs  # noqa: E402
 from keiba.features import FEATURES, build_matrix, read_races  # noqa: E402
 from keiba.model import ConditionalLogit  # noqa: E402
@@ -55,6 +55,19 @@ def find_race(ymd, venue_code, race_no):
     return None
 
 
+def current_going(ymd, venue="中山"):
+    """JRA馬場情報ページの芝の馬場状態。開催日と競馬場が一致しなければ ""(=良として扱う)。"""
+    try:
+        r = subprocess.run(["curl", "-sS", "-m", "30", "-L", H + "/keiba/baba/"], capture_output=True, check=True)
+    except subprocess.CalledProcessError:
+        return ""
+    s = re.sub(r"(\| ?)+", "|", re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "|", r.stdout.decode("cp932", errors="ignore"))))
+    m = re.search(r"第\d+回(\S{2})競馬第\d+日\|?（(\d{4})年(\d{1,2})月(\d{1,2})日.{0,120}?天候：\|[^|]+\|芝\|(良|稍重|重|不良)", s)
+    if not m or m.group(1) != venue or f"{m.group(2)}{int(m.group(3)):02d}{int(m.group(4)):02d}" != ymd:
+        return ""
+    return m.group(5)
+
+
 def parse_tanpuku(t):
     rows, waku = [], ""
     for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", t, re.S):
@@ -69,7 +82,9 @@ def parse_tanpuku(t):
             tan = float(txt(d["odds_tan"]))
         except ValueError:
             continue  # 取消・除外
+        hw = re.match(r"\s*(\d{3})\s*(?:<span>)?\(?([+\-]?\d+)?", d.get("h_weight", ""))
         rows.append(dict(gate=waku, num=txt(d["num"]), horse=txt(d["horse"]), tan=tan,
+                         hweight=hw.group(1) if hw else "", hw_change=(hw.group(2) or "") if hw else "",
                          fuku=float(fmin.group(1)) if fmin else None,
                          age=re.sub(r"\D", "", age), sex=re.sub(r"\d", "", age),
                          weight=txt(d.get("weight", "")), jockey=txt(d.get("jockey", "")),
@@ -117,10 +132,11 @@ def main():
     order = np.argsort([r["tan"] for r in runners])
     for rank, i in enumerate(order, 1):
         runners[i]["popularity"] = rank
+    going = current_going(a.date, a.venue)
+    print(f"馬場: {going or '発表なし(良として計算)'}")
     for r in runners:
         r.update(sex_f=int(r["sex"] == "牝"))  # odds列は学習時に無かったので入れない(人気だけ使う)
-        r.update(horse_features(by_horse.get(r["horse"], []), asof))
-        r.update(people_features(g1w, r["jockey"], r["trainer"], asof))
+        runner_features(r, by_horse, g1w, asof, going)
         for k, v in list(r.items()):
             r[k] = "" if v is None else str(v)
     X = build_matrix(runners)

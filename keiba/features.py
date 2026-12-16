@@ -11,6 +11,7 @@ RAW_COLS = [
     "recent3_avg_finish", "g1_wins", "g1_place_rate", "last_g1_finish",
     "long_win_rate", "nakayama_top3_rate", "ran_2500",
     "jockey_g1_wins", "trainer_g1_wins", "front_ratio", "late_speed",
+    "wet_fit", "hw_abs", "hweight",
 ]
 
 # 学習に使う特徴量名(順序固定)
@@ -21,6 +22,8 @@ FEATURES = [
     "g1_wins", "g1_place_rate", "last_g1_finish",
     "long_win_rate", "nakayama_top3_rate", "ran_2500",
     "jockey_g1_wins", "trainer_g1_wins", "front_ratio", "late_speed",
+    "wet_fit",             # 道悪適性(当日道悪のときだけ効く)
+    "hw_abs", "hweight",   # 当日馬体重の増減幅・馬体重
     "age", "sex_f", "gate", "weight",
 ]
 
@@ -32,6 +35,7 @@ PRIOR_WEIGHTS = {
     "g1_place_rate": 0.25, "last_g1_finish": -0.1, "long_win_rate": 0.2,
     "nakayama_top3_rate": 0.1, "ran_2500": 0.05, "jockey_g1_wins": 0.1,
     "trainer_g1_wins": 0.05, "age": -0.05, "sex_f": 0.0, "gate": -0.05, "front_ratio": 0.0, "late_speed": 0.0,
+    "wet_fit": 0.0, "hw_abs": 0.0, "hweight": 0.0,
 }
 
 

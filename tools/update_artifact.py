@@ -34,10 +34,10 @@ def runners_from_odds():
     order = np.argsort([r["tan"] for r in rows])
     for rank, i in enumerate(order, 1):
         rows[i]["popularity"] = rank
+    going = raceday.current_going(RACE_DAY.strftime("%Y%m%d"), "中山")
     for r in rows:
         r["sex_f"] = int(r["sex"] == "牝")
-        r.update(bf.horse_features(by_horse.get(r["horse"], []), RACE_DAY))
-        r.update(bf.people_features(g1w, r["jockey"], r["trainer"], RACE_DAY))
+        bf.runner_features(r, by_horse, g1w, RACE_DAY, going)
     return [{k: ("" if v is None else str(v)) for k, v in r.items()} for r in rows]
 
 
@@ -55,7 +55,7 @@ def main():
         print("登録馬の取得をスキップ:", e)
     rows, by_horse, g1w = bf.load()
     bf.build_train(rows, by_horse, g1w)
-    bf.fill_entries(by_horse, g1w)
+    bf.fill_entries(by_horse, g1w, going=raceday.current_going(RACE_DAY.strftime("%Y%m%d"), "中山"))
     latest = max(r["date"] for r in rows)
 
     runners = runners_from_odds()
