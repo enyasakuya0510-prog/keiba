@@ -20,6 +20,7 @@ import build_features as bf  # noqa: E402
 import fetch_jyusyo  # noqa: E402
 import numpy as np  # noqa: E402
 import raceday  # noqa: E402
+import scorecard  # noqa: E402
 from fetch_entries_2026 import curl  # noqa: E402
 from keiba.bets import BET_TYPES, bet_probs, top_picks  # noqa: E402
 from keiba.features import build_matrix  # noqa: E402
@@ -145,6 +146,7 @@ def predict(t, by_horse, g1w):
             label = (" → " if bet in ("馬単", "3連単") else " - ").join(runners[i]["horse"] for i in c)
         picks.append(dict(bet=bet, label=label, prob=float(v)))
     order = np.argsort(-p)
+    scorecard.save_snapshot(t, scorecard.picks_from_probs(p, runners), has_odds)
     return dict(t=t, picks=picks, has_odds=has_odds, n=len(runners), n_train=len(hist),
                 table=[(runners[i]["horse"], float(p[i]), runners[i].get("gate", ""), runners[i].get("num", "")) for i in order])
 
@@ -176,10 +178,46 @@ def section(res):
 </div></section>"""
 
 
+def score_section():
+    """答え合わせ(成績表)。券種ごとの本命1点を100円ずつ買った場合。"""
+    e = html.escape
+    races, summ = scorecard.grade_all()
+    if not races:
+        return ""
+    bets = [b for b in BET_TYPES if summ[b]["n"]]
+    tiles = "".join(
+        f'<div class="tile"><h3>{e(b)}</h3><p class="big2">{summ[b]["ret"] / summ[b]["cost"] * 100:.0f}%</p>'
+        f'<p class="pr">的中 {summ[b]["hit"]}/{summ[b]["n"]}</p></div>' for b in bets if summ[b]["cost"])
+    head = "".join(f"<th>{e(b)}</th>" for b in bets)
+    body = ""
+    for r in reversed(races):
+        d = date.fromisoformat(r["date"])
+        cells = ""
+        for b in bets:
+            if b not in r["cells"]:
+                cells += "<td>-</td>"
+                continue
+            label, hit, yen = r["cells"][b]
+            mark = (f'<b class="ok">○ {yen:,}円</b>' if yen else '<b class="ok">○</b>') if hit else '<span class="ng">×</span>'
+            cells += f'<td title="{e(label)}">{mark}</td>'
+        src = "" if r["source"] == "live" else '<span class="ref">参考</span>'
+        body += f'<tr><th scope="row">{d.month}/{d.day} {e(r["name"])}{src}</th>{cells}</tr>'
+    n_live = sum(r["source"] == "live" for r in races)
+    return f"""<section class="band"><div class="in">
+<h2>答え合わせ</h2>
+<p class="meta">券種ごとの本命1点を100円ずつ(応援馬券は200円)買っていたら、の成績です。数字は回収率(100%で収支トントン)。
+「参考」は発走前に記録していなかったレースを、そのレースより前のデータと確定人気で後から計算したものです(実際のオッズとは少しずれます)。
+{f"発走前に記録した予想: {n_live}レース。" if n_live else "発走前の記録は、今週の朝日杯FSから始まります。"}</p>
+<div class="tiles">{tiles}</div>
+<details><summary>レースごとの当たり外れ</summary><div class="scroll"><table class="score"><thead><tr><th></th>{head}</tr></thead><tbody>{body}</tbody></table></div></details>
+<p class="meta" style="margin-top:12px">ふだんの実力の目安: 2010年以降の対象G1全体(195レース)で後から検証すると、単勝の本命は的中36%・回収率77%、複勝は68%・84%でした。1年分の成績は運の影響が大きく、今年の数字がそのまま続くとは考えないでください。</p>
+</div></section>"""
+
+
 def render(results, path="artifact_g1/index.html"):
     now = datetime.now(JST)
     body = "".join(section(r) for r in results) or '<section class="band"><div class="in"><p>今週と来週のG1は、まだ特別登録が出ていません。登録が出ると自動で表示されます。</p></div></section>'
-    page = TEMPLATE.replace("{{sections}}", body).replace("{{updated}}", now.strftime("%-m月%-d日 %H:%M"))
+    page = TEMPLATE.replace("{{sections}}", body + score_section()).replace("{{updated}}", now.strftime("%-m月%-d日 %H:%M"))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         f.write(page)
@@ -224,6 +262,13 @@ td{padding:6px;border-bottom:1px solid var(--line)}td.n{text-align:right;font-va
 td:nth-child(3){width:45%}.bar{height:10px;border-radius:5px;background:var(--turf);min-width:2px}
 .waku{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:5px;border:1.5px solid #222;font-weight:700;font-size:14px;margin-right:8px}
 .warn{border-left:4px solid var(--acc);padding:10px 14px;background:var(--turf2);border-radius:0 8px 8px 0;margin:0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px}
+.tile{border:1.5px solid var(--line);border-radius:10px;padding:10px 12px}.tile h3{margin:0;font-size:14px;color:var(--mute)}
+.big2{margin:2px 0 0;font:400 26px/1.1 "Dela Gothic One",sans-serif;font-variant-numeric:tabular-nums}
+table.score th,table.score td{width:auto;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap;font-size:14px;text-align:center}
+table.score tbody th{text-align:left;font-weight:700;position:sticky;left:0;background:var(--bg)}
+.ok{color:var(--turf);font-weight:700}:root[data-theme=dark] .ok{color:#7fd49e}@media (prefers-color-scheme:dark){.ok{color:#7fd49e}}
+.ng{color:var(--mute)}.ref{font-size:12px;font-weight:400;color:var(--mute);border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-left:6px}
 footer{background:var(--turf);color:#d9ecdf;font-size:14px}
 </style>
 </head>

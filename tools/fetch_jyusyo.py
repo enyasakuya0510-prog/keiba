@@ -78,6 +78,12 @@ def parse_refund(t):
         for num, yen in re.findall(r'<div class="num">(.*?)</div>\s*<div class="yen">([\d,]+)', body, re.S):
             if cls in BET_TYPES:
                 out.append((BET_TYPES[cls], txt(num), int(yen.replace(",", ""))))
+    if not out:  # G1特設ページ形式: aria-label="単勝、1番、270円、1番人気"
+        alias = {"うまれん": "馬連", "うまたん": "馬単"}
+        for bet, combo, yen in re.findall(r'aria-label="([^、"]+)、([^、"]+)、([\d,]+)円', t[i:]):
+            bet = alias.get(bet, bet)
+            if bet in BET_TYPES.values():
+                out.append((bet, "-".join(re.findall(r"\d+", combo)), int(yen.replace(",", ""))))
     return out
 
 def parse_list(t, year):
@@ -156,6 +162,8 @@ if __name__ == "__main__":
                 list(ex.map(lambda r: get(ROOT + r["href"], 0.2), lst))
             for r in lst:
                 page = get(ROOT + r["href"])
+                if y >= 2021 and not parse_refund(page):
+                    page = get(ROOT + r["href"], cache=False)  # 払戻掲載前にキャッシュした古いページを取り直す
                 rows = parse_result(page)
                 for bet, combo, yen in parse_refund(page):
                     pw.writerow([f'{r["date"]}_{r["race"]}', bet, combo, yen])
