@@ -17,7 +17,8 @@ def main(year=2026):
     lst = curl(f"{H}/JRADB/accessT.html", "cname=pw03trl00/29")
     m = re.search(r"doAction\('(/JRADB/accessT.html)',\s*'([^']+)'\)[^>]*>\s*有馬記念", lst)
     if not m:
-        sys.exit("有馬記念の特別登録ページが見つかりません(まだ公開前の可能性)")
+        print("有馬記念の特別登録ページが見つかりません。既存の data/arima_2026_entries.csv を使います")
+        return None
     page = curl(H + m.group(1), "cname=" + m.group(2))
     rows = []
     for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", page, re.S):
@@ -35,6 +36,7 @@ def main(year=2026):
     with open("data/arima_2026_entries.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, COLS, lineterminator="\n"); w.writeheader(); w.writerows(rows)
     print(len(rows), "頭:", [r["horse"] for r in rows])
+    return rows
 
 if __name__ == "__main__":
     main()

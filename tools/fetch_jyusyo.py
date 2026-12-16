@@ -1,5 +1,6 @@
 """JRA公式の重賞結果(全出走馬の着順)を取得して data/jyusyo_results.csv を作る。
-使い方: python tools/fetch_jyusyo.py 2005 2026   (生HTMLは data/cache/ に保存し再実行時は再利用)"""
+使い方: python tools/fetch_jyusyo.py 2005 2026   (生HTMLは data/cache/ に保存し再実行時は再利用)
+        python tools/fetch_jyusyo.py --update 2026  (その年の新しいレースだけ追記)"""
 from concurrent.futures import ThreadPoolExecutor
 import csv, hashlib, html, os, re, subprocess, sys, time
 
@@ -11,10 +12,10 @@ SEX = r"(?:牡|牝|せん|セン)\d+"
 def txt(x):
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", x))).strip()
 
-def get(url, delay=0.4):
+def get(url, delay=0.4, cache=True):
     os.makedirs(CACHE, exist_ok=True)
     f = os.path.join(CACHE, hashlib.md5(url.encode()).hexdigest() + ".html")
-    if os.path.exists(f):
+    if cache and os.path.exists(f):
         return open(f, "rb").read().decode("cp932", errors="ignore")
     for _ in range(3):
         r = subprocess.run(["curl", "-sS", "-m", "40", "-L", url], capture_output=True)
@@ -84,7 +85,43 @@ def parse_list(t, year):
                           href=href))
     return races
 
+def result_row(r, d, n):
+    return [r["date"], r["race"], r["grade"], r["venue"], r["surface"], r["dist"], d["horse"],
+            d["place"] if d["place"].isdigit() else "", n, d.get("pop", ""),
+            re.sub(r"\D", "", d["age"]), re.sub(r"\d", "", d["age"]), d.get("waku", ""),
+            re.sub(r"[^\d.]", "", d.get("weight", "")), d.get("jockey", ""), d.get("trainer", ""), d.get("num", "")]
+
+
+def update(y):
+    """その年の重賞一覧を取り直し、CSVにまだ無いレースだけ追記する。-> 追加したレース名のリスト"""
+    have = set()
+    with open("data/jyusyo_results.csv", encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            have.add((r["date"], r["race"]))
+    lst = parse_list(get(f"{ROOT}/datafile/seiseki/replay/{y}/jyusyo.html", cache=False), y)
+    added = []
+    with open("data/jyusyo_results.csv", "a", newline="", encoding="utf-8") as f, \
+         open("data/payouts.csv", "a", newline="", encoding="utf-8") as pf:
+        w, pw = csv.writer(f, lineterminator="\n"), csv.writer(pf, lineterminator="\n")
+        for r in lst:
+            if (r["date"], r["race"]) in have:
+                continue
+            page = get(ROOT + r["href"], cache=False)
+            rows = parse_result(page)
+            if not rows:
+                continue  # まだ結果が出ていない
+            for bet, combo, yen in parse_refund(page):
+                pw.writerow([f'{r["date"]}_{r["race"]}', bet, combo, yen])
+            for d in rows:
+                w.writerow(result_row(r, d, len(rows)))
+            added.append(f'{r["date"]} {r["race"]}')
+    return added
+
+
 if __name__ == "__main__":
+    if sys.argv[1] == "--update":
+        print("追加:", update(int(sys.argv[2])) or "なし")
+        sys.exit()
     y0, y1 = int(sys.argv[1]), int(sys.argv[2])
     pf = open("data/payouts.csv", "w", newline="", encoding="utf-8")
     pw = csv.writer(pf, lineterminator="\n")
@@ -103,10 +140,7 @@ if __name__ == "__main__":
                 for bet, combo, yen in parse_refund(page):
                     pw.writerow([f'{r["date"]}_{r["race"]}', bet, combo, yen])
                 for d in rows:
-                    w.writerow([r["date"], r["race"], r["grade"], r["venue"], r["surface"], r["dist"], d["horse"],
-                                d["place"] if d["place"].isdigit() else "", len(rows), d.get("pop", ""),
-                                re.sub(r"\D", "", d["age"]), re.sub(r"\d", "", d["age"]), d.get("waku", ""),
-                                re.sub(r"[^\d.]", "", d.get("weight", "")), d.get("jockey", ""), d.get("trainer", ""), d.get("num", "")])
+                    w.writerow(result_row(r, d, len(rows)))
                 n += bool(rows)
             f.flush()
             print(y, "races", len(lst), "with results", n, flush=True)

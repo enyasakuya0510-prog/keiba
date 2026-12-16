@@ -52,8 +52,7 @@ def find_race(ymd, venue_code, race_no):
                 found[kind] = m.group(1)
         if "1" in found:
             return found
-    sys.exit(f"{ymd} のレース({race_no}R)のオッズが見つかりません。発売開始前の可能性があります"
-             "(有馬記念は前日の土曜から発売)。")
+    return None
 
 
 def parse_tanpuku(t):
@@ -104,6 +103,9 @@ def main():
     a = ap.parse_args()
 
     pages = find_race(a.date, VENUES[a.venue], a.race)
+    if not pages:
+        sys.exit(f"{a.date} のレース({a.race}R)のオッズが見つかりません。発売開始前の可能性があります"
+                 "(有馬記念は前日の土曜から発売)。")
     runners = parse_tanpuku(post("/JRADB/accessO.html", pages["1"]))
     umaren = parse_pairs(post("/JRADB/accessO.html", pages["4"])) if "4" in pages else {}
     wide = parse_pairs(post("/JRADB/accessO.html", pages["5"])) if "5" in pages else {}
