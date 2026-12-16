@@ -24,6 +24,7 @@ from build_features import load, runner_features  # noqa: E402
 from keiba.bets import order_probs  # noqa: E402
 from keiba.features import FEATURES, build_matrix, read_races  # noqa: E402
 from keiba.model import ConditionalLogit  # noqa: E402
+from keiba.ensemble import blend, fit_gbm  # noqa: E402
 
 H = "https://www.jra.go.jp"
 VENUES = {"中山": "06", "東京": "05", "阪神": "09", "京都": "08", "中京": "07"}
@@ -146,7 +147,7 @@ def main():
     hist = [(x, w) for x, w in ((build_matrix(rs), next((i for i, q in enumerate(rs) if q["finish"] == "1"), None))
                                  for rs in read_races("data/train_races.csv").values()) if w is not None]
     model = ConditionalLogit(30.0, True).fit(hist)
-    pm = model.predict_proba(X)
+    pm = blend(model.predict_proba(X), X, fit_gbm(before=f"{a.date[:4]}-{a.date[4:6]}-{a.date[6:]}"))
     tan = np.array([float(r["tan"]) for r in runners])
     po = (1 / tan) / (1 / tan).sum()  # オッズから(控除分を除いた)市場の確率
     p = np.exp(a.blend * np.log(pm) + (1 - a.blend) * np.log(po))

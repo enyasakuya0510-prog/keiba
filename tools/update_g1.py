@@ -27,6 +27,7 @@ from fetch_entries_2026 import curl  # noqa: E402
 from keiba.bets import BET_TYPES, bet_probs, top_picks  # noqa: E402
 from keiba.features import build_matrix  # noqa: E402
 from keiba.model import ConditionalLogit  # noqa: E402
+from keiba.ensemble import blend, fit_gbm  # noqa: E402
 
 JST = timezone(timedelta(hours=9))
 BLEND = 0.3
@@ -129,7 +130,10 @@ def predict(t, by_horse, g1w):
     runners = [{k: ("" if v is None else str(v)) for k, v in r.items()} for r in runners]
     hist = load_train(t)
     model = ConditionalLogit(30.0, has_odds).fit(hist)
-    p = model.predict_proba(build_matrix(runners))
+    X = build_matrix(runners)
+    p = model.predict_proba(X)
+    if has_odds:  # 当日は LightGBM との平均(keiba/ensemble.py)
+        p = blend(p, X, fit_gbm(before=t["day"].isoformat()))
     if has_odds:
         tan = np.array([float(r["tan"]) for r in runners])
         po = (1 / tan) / (1 / tan).sum()

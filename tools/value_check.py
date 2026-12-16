@@ -2,7 +2,7 @@
 「当日ツールが勧める買い目(期待値 >= MIN_EV)」を買っていたらどうなったかを集計する。
 
 - 対象: オッズを記録した日の重賞(結果と特徴量が data/train_all.csv にあるレース)
-- 確率: 同条件の過去重賞で学習したモデル(人気あり)3割 + 単勝オッズ7割(raceday.py と同じ)
+- 確率: 同条件の過去重賞で学習したモデル(人気あり、LightGBMとの平均)3割 + 単勝オッズ7割(raceday.py と同じ)
 - 単勝は確定オッズで払戻が決まる。複勝は記録した下限オッズで控えめに計算
 - 1点100円の均等買い(ケリーの賭け金は使わず、まず「期待値の判定が当たるか」だけを見る)
 結果は data/value_report.json に保存し、月ごとの集計を表示する。
@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import numpy as np  # noqa: E402
 from keiba.bets import order_probs  # noqa: E402
 from keiba.features import build_matrix  # noqa: E402
+from keiba.ensemble import blend, fit_gbm  # noqa: E402
 from keiba.model import ConditionalLogit  # noqa: E402
 
 BLEND = 0.3
@@ -55,7 +56,8 @@ def evaluate():
             odds = {x["horse"]: x for x in od["runners"]}
             r0 = rs[0]
             t = dict(surface=r0["surface"], dist=int(r0["dist"]), two=r0["is_2yo"] == "1", day=date.fromisoformat(r0["date"]))
-            p = ConditionalLogit(30.0, True).fit(update_g1.load_train(t)).predict_proba(build_matrix(rs))
+            X = build_matrix(rs)
+            p = blend(ConditionalLogit(30.0, True).fit(update_g1.load_train(t)).predict_proba(X), X, fit_gbm(before=r0["date"]))
             tan = np.array([float(odds[r["horse"]]["tan"]) for r in rs])
             po = (1 / tan) / (1 / tan).sum()
             p = np.exp(BLEND * np.log(p) + (1 - BLEND) * np.log(po))
