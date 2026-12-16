@@ -8,6 +8,7 @@
 import argparse
 import csv
 import html
+import json
 import os
 import re
 import sys
@@ -20,6 +21,7 @@ import build_features as bf  # noqa: E402
 import fetch_jyusyo  # noqa: E402
 import numpy as np  # noqa: E402
 import raceday  # noqa: E402
+import notify  # noqa: E402
 import scorecard  # noqa: E402
 from fetch_entries_2026 import curl  # noqa: E402
 from keiba.bets import BET_TYPES, bet_probs, top_picks  # noqa: E402
@@ -203,6 +205,14 @@ def score_section():
         src = "" if r["source"] == "live" else '<span class="ref">参考</span>'
         body += f'<tr><th scope="row">{d.month}/{d.day} {e(r["name"])}{src}</th>{cells}</tr>'
     n_live = sum(r["source"] == "live" for r in races)
+    try:
+        vr = json.load(open("data/value_report.json", encoding="utf-8"))
+        tot = [v for k, v in vr["summary"].items() if k.startswith("合計|")]
+        cost, ret = sum(v["cost"] for v in tot), sum(v["ret"] for v in tot)
+        value = (f'期待値買い(当日ツールの勧める単勝・複勝)の検証: これまで {sum(v["n"] for v in tot)}点、回収率 {ret / cost:.0%}。'
+                 if cost else "期待値買いの検証: 記録したオッズで勧める買い目が出たレースはまだありません(毎週火曜に集計)。")
+    except FileNotFoundError:
+        value = ""
     return f"""<section class="band"><div class="in">
 <h2>答え合わせ</h2>
 <p class="meta">券種ごとの本命1点を100円ずつ(応援馬券は200円)買っていたら、の成績です。数字は回収率(100%で収支トントン)。
@@ -210,7 +220,7 @@ def score_section():
 {f"発走前に記録した予想: {n_live}レース。" if n_live else "発走前の記録は、今週の朝日杯FSから始まります。"}</p>
 <div class="tiles">{tiles}</div>
 <details><summary>レースごとの当たり外れ</summary><div class="scroll"><table class="score"><thead><tr><th></th>{head}</tr></thead><tbody>{body}</tbody></table></div></details>
-<p class="meta" style="margin-top:12px">ふだんの実力の目安: 2010年以降の対象G1全体(195レース)で後から検証すると、単勝の本命は的中36%・回収率77%、複勝は68%・84%でした。1年分の成績は運の影響が大きく、今年の数字がそのまま続くとは考えないでください。</p>
+<p class="meta" style="margin-top:12px">ふだんの実力の目安: 2010年以降の対象G1全体(195レース)で後から検証すると、単勝の本命は的中36%・回収率77%、複勝は68%・84%でした。1年分の成績は運の影響が大きく、今年の数字がそのまま続くとは考えないでください。{e(value)}</p>
 </div></section>"""
 
 
@@ -304,6 +314,13 @@ def main():
     print("対象:", [(t["name"], t["ymd"]) for t in targets])
     results = [predict(t, by_horse, g1w) for t in sorted(targets, key=lambda t: t["day"])]
     render(results)
+    races, _ = scorecard.grade_all()
+    for m in notify.check(
+            [(f'{r["t"]["day"].isoformat()}_{r["t"]["name"]}', r["t"]["name"], r["picks"][0]["label"], r["picks"][0]["prob"],
+              r["has_odds"]) for r in results if r["picks"][0]["prob"] is not None],
+            [(f'{g["date"]}_{g["name"]}', g["name"], g["cells"]["単勝"][1], g["cells"]["単勝"][2])
+             for g in races if g["source"] == "live" and "単勝" in g["cells"]]):
+        print(m)
     for r in results:
         print(r["t"]["name"], r["picks"][0]["label"], f'{r["picks"][0]["prob"]:.1%}', "オッズあり" if r["has_odds"] else "オッズなし")
 

@@ -113,6 +113,8 @@ def main():
     ap.add_argument("--venue", default="中山")
     ap.add_argument("--race", type=int, default=11)
     ap.add_argument("--budget", type=int, default=10000)
+    ap.add_argument("--max-odds", type=float, default=50.0,
+                    help="これより高いオッズは買わない(大穴はモデルの確率が当てにならないため。複勝・ワイドは1/3の値)")
     ap.add_argument("--min-ev", type=float, default=1.15, help="この期待値以上だけ買う(既定1.15)")
     ap.add_argument("--blend", type=float, default=0.3, help="モデルの重み(残りはオッズ。既定0.3)")
     a = ap.parse_args()
@@ -176,7 +178,9 @@ def main():
         r = runners[i]
         print(f"  {r['num']:>2} {r['horse']:<12} 勝率 {p[i]:5.1%} (モデル {pm[i]:5.1%} / オッズ {po[i]:5.1%})  単勝 {float(r['tan']):>6.1f}倍")
 
-    good = sorted([c for c in cands if c[2] * c[3] >= a.min_ev], key=lambda c: -(c[2] * c[3]))
+    cap = {"単勝": a.max_odds, "馬連": a.max_odds * 2}
+    good = sorted([c for c in cands if c[2] * c[3] >= a.min_ev and c[3] <= cap.get(c[0], a.max_odds / 3)],
+                  key=lambda c: -(c[2] * c[3]))
     print(f"\n期待値 {a.min_ev} 以上の馬券: {len(good)}点")
     bets, total = [], 0
     for bet, name, pr, o in good:
