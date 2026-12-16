@@ -13,7 +13,7 @@ from datetime import date, timedelta
 FEATURE_COLS = ["recent3_avg_finish", "g1_wins", "g1_place_rate", "last_g1_finish",
                 "long_win_rate", "nakayama_top3_rate", "ran_2500", "jockey_g1_wins", "trainer_g1_wins"]
 TRAIN_COLS = ["race_id", "year", "date", "race", "dist", "is_arima", "horse", "finish", "popularity",
-              "age", "sex", "sex_f", "gate", "weight", "jockey", "trainer"] + FEATURE_COLS
+              "age", "sex", "sex_f", "gate", "num", "weight", "jockey", "trainer"] + FEATURE_COLS
 ARIMA_2026 = date(2026, 12, 27)
 
 
@@ -100,7 +100,7 @@ def build_train(rows, by_horse, g1w, path="data/train_races.csv"):
             f = dict(race_id=f"{dt}_{name}", year=d.year, date=dt, race=name, dist=x["dist"],
                      is_arima=int(name == "有馬記念"), horse=x["horse"], finish=x["finish"],
                      popularity=x["popularity"], age=x["age"], sex=x["sex"], sex_f=int(x["sex"] == "牝"),
-                     gate=x["gate"], weight=x["weight"], jockey=x["jockey"], trainer=x["trainer"])
+                     gate=x["gate"], num=x["num"], weight=x["weight"], jockey=x["jockey"], trainer=x["trainer"])
             f.update(horse_features(by_horse[x["horse"]], d))
             f.update(people_features(g1w, x["jockey"], x["trainer"], d))
             out.append(f)

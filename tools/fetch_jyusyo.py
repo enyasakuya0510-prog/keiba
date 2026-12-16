@@ -35,15 +35,30 @@ def parse_result(t):
             alt = re.search(r'alt="(\d)"', tr)
             if len(tds) == 15 and re.fullmatch(SEX, tds[4]):
                 d = dict(place=tds[0], horse=tds[3], age=tds[4], weight=tds[5], jockey=tds[7],
-                         trainer=tds[13], pop=tds[14], waku=alt.group(1) if alt else "")
+                         trainer=tds[13], pop=tds[14], waku=alt.group(1) if alt else "", num=tds[2])
             elif len(tds) == 15 and tds[0].isdigit() and tds[5] in ("牡", "牝", "せん", "セン") and tds[6].isdigit():
                 d = dict(place=tds[0], horse=tds[4], age=tds[5] + tds[6], weight=tds[7], jockey=tds[8],
-                         trainer=tds[13], pop=tds[14], waku=tds[1])
+                         trainer=tds[13], pop=tds[14], waku=tds[1], num=tds[2])
         else:
             w = re.search(r"/waku/(\d)\.png", tr)
             d["waku"] = w.group(1) if w else ""
         if "horse" in d and re.fullmatch(SEX, d.get("age", "")):
             out.append(d)
+    return out
+
+BET_TYPES = {"win": "単勝", "place": "複勝", "wakuren": "枠連", "wide": "ワイド", "umaren": "馬連",
+             "umatan": "馬単", "trio": "3連複", "tierce": "3連単"}
+
+def parse_refund(t):
+    """払戻金(新形式のみ) -> [(券種, 組番, 円)]。旧形式のページには無い。"""
+    i, j = t.find("refund_area"), t.find("/[.refund_area]")
+    if i < 0:
+        return []
+    out = []
+    for cls, body in re.findall(r'<li class="(\w+)">(.*?)</li>', t[i:j], re.S):
+        for num, yen in re.findall(r'<div class="num">(.*?)</div>\s*<div class="yen">([\d,]+)', body, re.S):
+            if cls in BET_TYPES:
+                out.append((BET_TYPES[cls], txt(num), int(yen.replace(",", ""))))
     return out
 
 def parse_list(t, year):
@@ -71,21 +86,27 @@ def parse_list(t, year):
 
 if __name__ == "__main__":
     y0, y1 = int(sys.argv[1]), int(sys.argv[2])
+    pf = open("data/payouts.csv", "w", newline="", encoding="utf-8")
+    pw = csv.writer(pf, lineterminator="\n")
+    pw.writerow(["race_id", "bet", "combo", "yen"])
     with open("data/jyusyo_results.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f, lineterminator="\n")
-        w.writerow("date,race,grade,venue,surface,dist,horse,finish,field,popularity,age,sex,gate,weight,jockey,trainer".split(","))
+        w.writerow("date,race,grade,venue,surface,dist,horse,finish,field,popularity,age,sex,gate,weight,jockey,trainer,num".split(","))
         for y in range(y0, y1 + 1):
             lst = parse_list(get(f"{ROOT}/datafile/seiseki/replay/{y}/jyusyo.html"), y)
             n = 0
             with ThreadPoolExecutor(4) as ex:  # 並列4で先読み(結果はキャッシュされる)
                 list(ex.map(lambda r: get(ROOT + r["href"], 0.2), lst))
             for r in lst:
-                rows = parse_result(get(ROOT + r["href"]))
+                page = get(ROOT + r["href"])
+                rows = parse_result(page)
+                for bet, combo, yen in parse_refund(page):
+                    pw.writerow([f'{r["date"]}_{r["race"]}', bet, combo, yen])
                 for d in rows:
                     w.writerow([r["date"], r["race"], r["grade"], r["venue"], r["surface"], r["dist"], d["horse"],
                                 d["place"] if d["place"].isdigit() else "", len(rows), d.get("pop", ""),
                                 re.sub(r"\D", "", d["age"]), re.sub(r"\d", "", d["age"]), d.get("waku", ""),
-                                re.sub(r"[^\d.]", "", d.get("weight", "")), d.get("jockey", ""), d.get("trainer", "")])
+                                re.sub(r"[^\d.]", "", d.get("weight", "")), d.get("jockey", ""), d.get("trainer", ""), d.get("num", "")])
                 n += bool(rows)
             f.flush()
             print(y, "races", len(lst), "with results", n, flush=True)
