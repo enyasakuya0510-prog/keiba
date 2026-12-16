@@ -6,13 +6,15 @@
 注意: 使うのは重賞(G1〜G3)の出走のみ。条件戦・オープン特別・海外は含まない。2005年以前も含まない。
 使い方: python tools/build_features.py"""
 import csv
+import math
 import unicodedata
 from collections import defaultdict
 from datetime import date, timedelta
 
 FEATURE_COLS = ["recent3_avg_finish", "g1_wins", "g1_place_rate", "last_g1_finish",
                 "long_win_rate", "nakayama_top3_rate", "ran_2500", "jockey_g1_wins", "trainer_g1_wins",
-                "front_ratio", "late_speed", "wet_fit", "hw_abs", "hweight"]
+                "front_ratio", "late_speed", "wet_fit", "hw_abs", "hweight",
+                "recent_pop", "days_since", "last_finish", "best3", "nakayama_long_best", "last_grade"]
 TRAIN_COLS = ["race_id", "year", "date", "race", "grade", "surface", "dist", "is_arima", "is_2yo", "horse", "finish", "popularity",
               "age", "sex", "sex_f", "gate", "num", "weight", "jockey", "trainer"] + FEATURE_COLS
 ARIMA_2026 = date(2026, 12, 27)
@@ -29,6 +31,7 @@ def is_jump(r):
 
 # 重賞以外の全レース(tools/fetch_all_races.py)も馬ごとの成績に使うか。検証で効果を確かめてから有効にする
 USE_ALL_RESULTS = False
+GRADED_FOR_FINISH = True
 
 
 def load(path="data/jyusyo_results.csv", include_all=None):
@@ -79,9 +82,12 @@ def race_day_features(going="", hweight="", hw_change=""):
 
 def horse_features(runs, asof, going=""):
     """その馬の重賞出走のうち asof より前だけを使う。going が道悪なら道悪適性(wet_fit)も計算。"""
-    past = [r for r in runs if r["d"] < asof]
+    past_all = [r for r in runs if r["d"] < asof]
+    # 着順・勝率は重賞だけで数える(条件戦の着順は重賞と同じ重みで比べられない)。
+    # 重賞以外の出走は、人気・脚質・道悪・間隔にだけ使う
+    past = [r for r in past_all if r["grade"] >= 1] if GRADED_FOR_FINISH else past_all
     out = {c: "" for c in FEATURE_COLS}
-    if not past:
+    if not past_all:
         out.update(g1_wins=0, g1_place_rate=0, long_win_rate=0, nakayama_top3_rate=0, ran_2500=0)
         return out
     recent = [r for r in past if r["d"] >= asof - timedelta(days=365) and r["fin"]][-3:]
@@ -98,20 +104,36 @@ def horse_features(runs, asof, going=""):
     nk = [r for r in past if r["venue"] == "中山" and r["fin"]]
     out["nakayama_top3_rate"] = round(sum(r["fin"] <= 3 for r in nk) / len(nk), 3) if nk else 0
     out["ran_2500"] = int(any(r["dist"] >= 2400 for r in past))
-    pos = [r["pos"] for r in past if r["d"] >= asof - timedelta(days=365) and r["pos"] is not None][-3:]
+    pos = [r["pos"] for r in past_all if r["d"] >= asof - timedelta(days=365) and r["pos"] is not None][-3:]
     if pos:
         out["front_ratio"] = round(sum(pos) / len(pos), 3)
-    f3r = [r["f3r"] for r in past if r["d"] >= asof - timedelta(days=365) and r["f3r"] is not None][-3:]
+    f3r = [r["f3r"] for r in past_all if r["d"] >= asof - timedelta(days=365) and r["f3r"] is not None][-3:]
     if f3r:
         out["late_speed"] = round(sum(f3r) / len(f3r), 3)
     # 道悪適性: 良馬場での着順比 - 道悪での着順比(大きいほど道悪で走る)。当日良馬場なら0
     if going in WET:
-        wet = [r["fr"] for r in past if r.get("going") in WET and r["fr"] is not None]
-        dry = [r["fr"] for r in past if r.get("going") == "良" and r["fr"] is not None]
+        wet = [r["fr"] for r in past_all if r.get("going") in WET and r["fr"] is not None]
+        dry = [r["fr"] for r in past_all if r.get("going") == "良" and r["fr"] is not None]
         if wet and dry:
             out["wet_fit"] = round(sum(dry) / len(dry) - sum(wet) / len(wet), 3)
     else:
         out["wet_fit"] = 0
+    # 市場の過去の評価: 直近1年の3走の人気の対数平均(オッズ発売前でも分かる)
+    pops = [int(r["popularity"]) for r in past_all if r["d"] >= asof - timedelta(days=365)
+            and str(r.get("popularity", "")).isdigit()][-3:]
+    if pops:
+        out["recent_pop"] = round(sum(math.log(x) for x in pops) / len(pops), 3)
+    last = past_all[-1]
+    out["days_since"] = round(math.log1p((asof - last["d"]).days), 3)
+    if past and past[-1]["fin"]:
+        out["last_finish"] = min(past[-1]["fin"], 10)
+    l3 = [r["fin"] for r in past[-3:] if r["fin"]]  # 重賞の直近3走
+    if l3:
+        out["best3"] = min(min(l3), 10)
+    nl = [r["fin"] for r in past if r["venue"] == "中山" and r["dist"] >= 2500 and r["fin"]]
+    if nl:
+        out["nakayama_long_best"] = min(min(nl), 10)
+    out["last_grade"] = {1: 3, 2: 2, 3: 1}.get(last["grade"], 0)
     return out
 
 

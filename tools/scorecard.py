@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import numpy as np  # noqa: E402
 from keiba.bets import BET_TYPES, bet_probs, top_picks  # noqa: E402
 from keiba.features import build_matrix  # noqa: E402
+from keiba.ensemble import blend, fit_gbm  # noqa: E402
 from keiba.model import ConditionalLogit  # noqa: E402
 
 JST = timezone(timedelta(hours=9))
@@ -137,7 +138,8 @@ def backfill(year):
         t = dict(surface=r0["surface"], dist=int(r0["dist"]), two=r0["is_2yo"] == "1",
                  day=date.fromisoformat(r0["date"]))
         hist = update_g1.load_train(t)
-        p = ConditionalLogit(30.0, True).fit(hist).predict_proba(build_matrix(rs))
+        X = build_matrix(rs)
+        p = blend(ConditionalLogit(30.0, True).fit(hist).predict_proba(X), X, fit_gbm(before=r0["date"]))
         os.makedirs(PRED_DIR, exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
             json.dump(dict(date=r0["date"], name=r0["race"], source="backfill", has_odds=True,

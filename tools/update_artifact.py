@@ -112,6 +112,32 @@ WAKU = {"1": ("#fff", "#111"), "2": ("#111", "#fff"), "3": ("#e3262d", "#fff"), 
         "5": ("#f5d417", "#111"), "6": ("#1d9a4a", "#fff"), "7": ("#f28c1b", "#111"), "8": ("#f39ac0", "#111")}
 
 
+def history_section():
+    """過去の有馬記念を、それぞれ前日までのデータだけで予測した結果(結果を見ない検証)。"""
+    import blind_test
+    e = html.escape
+    preds = blind_test.predict_all(blind_test.load("data/train_races.csv"), blind_test.load("data/train_all.csv"), "arima", True)
+    rows, n_hit, n_fav3, n_top3 = "", 0, 0, 0
+    for _, rr, p, w in reversed(preds):
+        o = np.argsort(-p)
+        top = rr[o[0]]
+        rank = int((p > p[w]).sum()) + 1
+        fin = int(top["finish"]) if top["finish"] else None
+        n_hit += rank == 1
+        n_fav3 += bool(fin and fin <= 3)
+        n_top3 += rank <= 3
+        rows += (f'<tr><td>{rr[0]["year"]}</td><td>{e(top["horse"])} <span class="mute">{top["popularity"]}人気 {p[o[0]] * 100:.0f}%</span></td>'
+                 f'<td class="n">{"<b class=ok>1着</b>" if fin == 1 else (f"{fin}着" if fin else "-")}</td>'
+                 f'<td>{e(rr[w]["horse"])} <span class="mute">{rr[w]["popularity"]}人気</span></td><td class="n">{rank}位</td></tr>')
+    n = len(preds)
+    return f"""<section class="band"><div class="in">
+<h2>過去の有馬記念を、結果を見ずに予測すると</h2>
+<p class="note">{preds[0][1][0]["year"]}〜{preds[-1][1][0]["year"]}年の{n}回を、それぞれ前日までのデータだけで学習・予測しました(当日と同じ計算。当時のオッズの代わりに確定人気を使用)。
+本命が勝ったのは <b>{n_hit}回</b>、本命が3着以内は <b>{n_fav3}回</b>、勝ち馬が予想3位以内は <b>{n_top3}回</b>。</p>
+<div class="scroll"><table class="hist"><thead><tr><th>年</th><th>予想の本命</th><th>着順</th><th>勝ち馬</th><th>勝ち馬の予想</th></tr></thead><tbody>{rows}</tbody></table></div>
+</div></section>"""
+
+
 def render(picks, table, st, path="artifact/index.html"):
     e = html.escape
     cards = "".join(
@@ -126,7 +152,7 @@ def render(picks, table, st, path="artifact/index.html"):
         + (f'<span class="waku" style="background:{WAKU[t["gate"]][0]};color:{WAKU[t["gate"]][1]}">{e(t["num"])}</span>' if t["gate"] in WAKU else "")
         + f'{e(t["name"])}</td><td><div class="bar" style="width:{t["p"] / mx * 100:.1f}%"></div></td>'
         f'<td class="n">{t["p"] * 100:.1f}%</td></tr>' for i, t in enumerate(table, 1))
-    page = TEMPLATE.replace("{{cards}}", cards).replace("{{rows}}", rows)
+    page = TEMPLATE.replace("{{cards}}", cards).replace("{{rows}}", rows).replace("{{history}}", history_section())
     for k, v in st.items():
         page = page.replace("{{" + k + "}}", e(str(v)))
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -180,6 +206,8 @@ td:nth-child(3){width:45%}
 .warn{border-left:4px solid var(--acc);padding:10px 14px;background:var(--turf2);border-radius:0 8px 8px 0;margin:0}
 .note{font-size:14px;color:var(--mute)}
 footer{background:var(--turf);color:#d9ecdf;font-size:14px}
+table.hist td,table.hist th{width:auto;white-space:nowrap}.mute{color:var(--mute);font-size:13px}
+.ok{color:var(--turf)}@media (prefers-color-scheme:dark){.ok{color:#7fd49e}}
 </style>
 </head>
 <body>
@@ -198,6 +226,7 @@ footer{background:var(--turf);color:#d9ecdf;font-size:14px}
 <h2>各馬の勝率</h2>
 <div class="scroll"><table><thead><tr><th>順</th><th>馬名</th><th></th><th>勝率</th></tr></thead><tbody>{{rows}}</tbody></table></div>
 </div></section>
+{{history}}
 <section class="band"><div class="in">
 <p class="warn"><b>当たりやすさは儲けやすさではありません。</b>人気馬ほど確率は高く、配当は低くなります。過去の検証では、どの券種もモデルの本命を買い続けた回収率は100%未満でした。馬券は20歳から、なくなっても困らない金額で。</p>
 </div></section>

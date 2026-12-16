@@ -9,6 +9,9 @@ import numpy as np
 from .features import build_dataset, read_races
 
 WEIGHT_LOGIT = 0.5
+# 平均したあと確率を少し尖らせる(p^TEMP)。2010〜18年のG1で選び、2019年〜のG1・有馬記念でも改善を確認:
+#   G1後半 -1.820→-1.786、有馬記念(2010〜25) -1.670→-1.600(人気の代わりに確定人気を使った検証)
+TEMP = 1.2
 PARAMS = dict(objective="binary", learning_rate=0.03, num_leaves=7, min_data_in_leaf=30, bagging_fraction=0.8,
               bagging_freq=1, feature_fraction=0.8, verbose=-1, seed=1)
 _cache = {}
@@ -37,5 +40,5 @@ def blend(p_logit, X, booster):
         return p_logit
     q = booster.predict(X)
     q = q / q.sum()
-    e = np.exp(WEIGHT_LOGIT * np.log(p_logit + 1e-12) + (1 - WEIGHT_LOGIT) * np.log(q + 1e-12))
+    e = np.exp(TEMP * (WEIGHT_LOGIT * np.log(p_logit + 1e-12) + (1 - WEIGHT_LOGIT) * np.log(q + 1e-12)))
     return e / e.sum()

@@ -19,23 +19,24 @@ class ConditionalLogit:
         self.w = np.array([PRIOR_WEIGHTS[f] for f in self.names])
         self.fitted = False
 
-    def fit(self, races):
-        """races: [(X, winner_idx)]。勝ち馬が不明なレースは除く。"""
-        data = [(X, w) for X, w in races if w is not None]
+    def fit(self, races, sample_weight=None):
+        """races: [(X, winner_idx)]。勝ち馬が不明なレースは除く。sample_weight: レースごとの重み(似たレースを重く)。"""
+        sw = list(sample_weight) if sample_weight is not None else [1.0] * len(races)
+        data = [(X, w, c) for (X, w), c in zip(races, sw) if w is not None]
         if not data:
             return self
         d = len(self.names)
         prior = np.array([PRIOR_WEIGHTS[f] for f in self.names])
-        data = [(X[:, self.idx], w) for X, w in data]
+        data = [(X[:, self.idx], w, c) for X, w, c in data]
 
         def nll(w):
             loss = 0.5 * self.l2 * np.sum((w - prior) ** 2)  # 事前重みへの縮小
             g = self.l2 * (w - prior)
-            for X, win in data:
+            for X, win, c in data:
                 s = X @ w
                 p = softmax(s)
-                loss -= np.log(p[win] + 1e-12)
-                g += X.T @ p - X[win]
+                loss -= c * np.log(p[win] + 1e-12)
+                g += c * (X.T @ p - X[win])
             return loss, g
 
         res = minimize(nll, np.zeros(d), jac=True, method="L-BFGS-B")

@@ -12,6 +12,7 @@ RAW_COLS = [
     "long_win_rate", "nakayama_top3_rate", "ran_2500",
     "jockey_g1_wins", "trainer_g1_wins", "front_ratio", "late_speed",
     "wet_fit", "hw_abs", "hweight",
+    "recent_pop", "days_since", "last_finish", "best3", "nakayama_long_best", "last_grade",
 ]
 
 # 学習に使う特徴量名(順序固定)
@@ -24,8 +25,11 @@ FEATURES = [
     "jockey_g1_wins", "trainer_g1_wins", "front_ratio", "late_speed",
     "wet_fit",             # 道悪適性(当日道悪のときだけ効く)
     "hw_abs", "hweight",   # 当日馬体重の増減幅・馬体重
+    "recent_pop",          # 直近3走の人気の対数平均(市場の過去の評価。オッズ発売前でも分かる)
     "age", "sex_f", "gate", "weight",
 ]
+# 検証して効かなかった候補(列は train_*.csv に残すが学習には使わない):
+#   days_since, last_finish, best3, nakayama_long_best, last_grade
 
 MARKET = ("log_odds", "log_pop")  # 人気・オッズ由来(出走表確定前は使えない)
 
@@ -36,6 +40,7 @@ PRIOR_WEIGHTS = {
     "nakayama_top3_rate": 0.1, "ran_2500": 0.05, "jockey_g1_wins": 0.1,
     "trainer_g1_wins": 0.05, "age": -0.05, "sex_f": 0.0, "gate": -0.05, "front_ratio": 0.0, "late_speed": 0.0,
     "wet_fit": 0.0, "hw_abs": 0.0, "hweight": 0.0,
+    "recent_pop": 0.0, "days_since": 0.0, "last_finish": 0.0, "best3": 0.0, "nakayama_long_best": 0.0, "last_grade": 0.0,
 }
 
 
