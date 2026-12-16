@@ -10,7 +10,7 @@ RAW_COLS = [
     "odds", "popularity", "age", "sex_f", "gate", "weight",
     "recent3_avg_finish", "g1_wins", "g1_place_rate", "last_g1_finish",
     "long_win_rate", "nakayama_top3_rate", "ran_2500",
-    "jockey_g1_wins", "trainer_g1_wins",
+    "jockey_g1_wins", "trainer_g1_wins", "front_ratio", "late_speed",
 ]
 
 # 学習に使う特徴量名(順序固定)
@@ -20,7 +20,7 @@ FEATURES = [
     "recent3_avg_finish",  # 近走(低いほど良い)
     "g1_wins", "g1_place_rate", "last_g1_finish",
     "long_win_rate", "nakayama_top3_rate", "ran_2500",
-    "jockey_g1_wins", "trainer_g1_wins",
+    "jockey_g1_wins", "trainer_g1_wins", "front_ratio", "late_speed",
     "age", "sex_f", "gate", "weight",
 ]
 
@@ -31,7 +31,7 @@ PRIOR_WEIGHTS = {
     "log_odds": -0.9, "log_pop": -0.9, "weight": 0.0, "recent3_avg_finish": -0.25, "g1_wins": 0.25,
     "g1_place_rate": 0.25, "last_g1_finish": -0.1, "long_win_rate": 0.2,
     "nakayama_top3_rate": 0.1, "ran_2500": 0.05, "jockey_g1_wins": 0.1,
-    "trainer_g1_wins": 0.05, "age": -0.05, "sex_f": 0.0, "gate": -0.05,
+    "trainer_g1_wins": 0.05, "age": -0.05, "sex_f": 0.0, "gate": -0.05, "front_ratio": 0.0, "late_speed": 0.0,
 }
 
 

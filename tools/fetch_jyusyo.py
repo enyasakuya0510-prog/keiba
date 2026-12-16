@@ -36,13 +36,16 @@ def parse_result(t):
             alt = re.search(r'alt="(\d)"', tr)
             if len(tds) == 15 and re.fullmatch(SEX, tds[4]):
                 d = dict(place=tds[0], horse=tds[3], age=tds[4], weight=tds[5], jockey=tds[7],
-                         trainer=tds[13], pop=tds[14], waku=alt.group(1) if alt else "", num=tds[2])
+                         trainer=tds[13], pop=tds[14], waku=alt.group(1) if alt else "", num=tds[2], f3=tds[10])
             elif len(tds) == 15 and tds[0].isdigit() and tds[5] in ("牡", "牝", "せん", "セン") and tds[6].isdigit():
                 d = dict(place=tds[0], horse=tds[4], age=tds[5] + tds[6], weight=tds[7], jockey=tds[8],
                          trainer=tds[13], pop=tds[14], waku=tds[1], num=tds[2])
         else:
             w = re.search(r"/waku/(\d)\.png", tr)
             d["waku"] = w.group(1) if w else ""
+            cs = re.findall(r'<li title="\d+コーナー通過順位">(\d+)</li>', tr)
+            d["c1"], d["c4"] = (cs[0], cs[-1]) if cs else ("", "")
+            d["f3"] = d.get("f_time", "")
         if "horse" in d and re.fullmatch(SEX, d.get("age", "")):
             out.append(d)
     return out
@@ -89,7 +92,8 @@ def result_row(r, d, n):
     return [r["date"], r["race"], r["grade"], r["venue"], r["surface"], r["dist"], d["horse"],
             d["place"] if d["place"].isdigit() else "", n, d.get("pop", ""),
             re.sub(r"\D", "", d["age"]), re.sub(r"\d", "", d["age"]), d.get("waku", ""),
-            re.sub(r"[^\d.]", "", d.get("weight", "")), d.get("jockey", ""), d.get("trainer", ""), d.get("num", "")]
+            re.sub(r"[^\d.]", "", d.get("weight", "")), d.get("jockey", ""), d.get("trainer", ""), d.get("num", ""),
+            d.get("c1", ""), d.get("c4", ""), re.sub(r"[^\d.]", "", d.get("f3", ""))]
 
 
 def update(y):
@@ -128,7 +132,7 @@ if __name__ == "__main__":
     pw.writerow(["race_id", "bet", "combo", "yen"])
     with open("data/jyusyo_results.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f, lineterminator="\n")
-        w.writerow("date,race,grade,venue,surface,dist,horse,finish,field,popularity,age,sex,gate,weight,jockey,trainer,num".split(","))
+        w.writerow("date,race,grade,venue,surface,dist,horse,finish,field,popularity,age,sex,gate,weight,jockey,trainer,num,corner1,corner4,f3".split(","))
         for y in range(y0, y1 + 1):
             lst = parse_list(get(f"{ROOT}/datafile/seiseki/replay/{y}/jyusyo.html"), y)
             n = 0

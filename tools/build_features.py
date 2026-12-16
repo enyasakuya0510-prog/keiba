@@ -11,8 +11,9 @@ from collections import defaultdict
 from datetime import date, timedelta
 
 FEATURE_COLS = ["recent3_avg_finish", "g1_wins", "g1_place_rate", "last_g1_finish",
-                "long_win_rate", "nakayama_top3_rate", "ran_2500", "jockey_g1_wins", "trainer_g1_wins"]
-TRAIN_COLS = ["race_id", "year", "date", "race", "grade", "surface", "dist", "is_arima", "horse", "finish", "popularity",
+                "long_win_rate", "nakayama_top3_rate", "ran_2500", "jockey_g1_wins", "trainer_g1_wins",
+                "front_ratio", "late_speed"]
+TRAIN_COLS = ["race_id", "year", "date", "race", "grade", "surface", "dist", "is_arima", "is_2yo", "horse", "finish", "popularity",
               "age", "sex", "sex_f", "gate", "num", "weight", "jockey", "trainer"] + FEATURE_COLS
 ARIMA_2026 = date(2026, 12, 27)
 
@@ -37,6 +38,16 @@ def load(path="data/jyusyo_results.csv"):
             r["fin"] = int(r["finish"]) if r["finish"] else None
             rows.append(r)
     rows.sort(key=lambda r: r["d"])
+    # 脚質・展開: 1コーナー通過順位/頭数(小さいほど前に行く)、上がり3Fのレース内順位/頭数(小さいほど速い)
+    by_race = defaultdict(list)
+    for r in rows:
+        by_race[(r["date"], r["race"])].append(r)
+    for rs in by_race.values():
+        n = len(rs)
+        f3 = sorted(float(r["f3"]) for r in rs if r.get("f3"))
+        for r in rs:
+            r["pos"] = int(r["corner1"]) / n if r.get("corner1") else None
+            r["f3r"] = (f3.index(float(r["f3"])) + 1) / len(f3) if r.get("f3") and len(f3) > 3 else None
     by_horse, g1_wins_by = defaultdict(list), defaultdict(list)
     for r in rows:
         by_horse[r["horse"]].append(r)
@@ -67,6 +78,12 @@ def horse_features(runs, asof):
     nk = [r for r in past if r["venue"] == "中山" and r["fin"]]
     out["nakayama_top3_rate"] = round(sum(r["fin"] <= 3 for r in nk) / len(nk), 3) if nk else 0
     out["ran_2500"] = int(any(r["dist"] >= 2400 for r in past))
+    pos = [r["pos"] for r in past if r["d"] >= asof - timedelta(days=365) and r["pos"] is not None][-3:]
+    if pos:
+        out["front_ratio"] = round(sum(pos) / len(pos), 3)
+    f3r = [r["f3r"] for r in past if r["d"] >= asof - timedelta(days=365) and r["f3r"] is not None][-3:]
+    if f3r:
+        out["late_speed"] = round(sum(f3r) / len(f3r), 3)
     return out
 
 
@@ -83,14 +100,14 @@ def is_target(r):
     return r["grade"] == 1 and r["surface"] == "芝" and r["dist"] >= 2000 and r["age"] != "2"
 
 
-def build_train(rows, by_horse, g1w, path="data/train_races.csv", target=None):
+def build_train(rows, by_horse, g1w, path="data/train_races.csv", target=None, include_2yo=False):
     target = target or is_target
     races = defaultdict(list)
     for r in rows:
         races[(r["date"], r["race"])].append(r)
     out = []
     for (dt, name), rs in sorted(races.items()):
-        if not target(rs[0]) or any(x["age"] == "2" for x in rs):
+        if not target(rs[0]) or (not include_2yo and any(x["age"] == "2" for x in rs)):
             continue
         if sum(x["fin"] == 1 for x in rs) != 1:
             continue  # 同着などは除外
@@ -99,7 +116,7 @@ def build_train(rows, by_horse, g1w, path="data/train_races.csv", target=None):
             if not x["popularity"]:
                 continue  # 取消・除外
             f = dict(race_id=f"{dt}_{name}", year=d.year, date=dt, race=name, dist=x["dist"], grade=x["grade"], surface=x["surface"],
-                     is_arima=int(name == "有馬記念"), horse=x["horse"], finish=x["finish"],
+                     is_arima=int(name == "有馬記念"), is_2yo=int(all(y["age"] == "2" for y in rs)), horse=x["horse"], finish=x["finish"],
                      popularity=x["popularity"], age=x["age"], sex=x["sex"], sex_f=int(x["sex"] == "牝"),
                      gate=x["gate"], num=x["num"], weight=x["weight"], jockey=x["jockey"], trainer=x["trainer"])
             f.update(horse_features(by_horse[x["horse"]], d))
@@ -115,6 +132,7 @@ def fill_entries(by_horse, g1w, path="data/arima_2026_entries.csv"):
     with open(path, encoding="utf-8") as f:
         rd = csv.DictReader(f)
         cols, rows = rd.fieldnames, list(rd)
+    cols = cols + [c for c in FEATURE_COLS if c not in cols]
     for r in rows:
         r.update(horse_features(by_horse.get(r["horse"], []), ARIMA_2026))
         r.update(people_features(g1w, r.get("jockey", ""), r.get("trainer", ""), ARIMA_2026))
@@ -126,8 +144,8 @@ def fill_entries(by_horse, g1w, path="data/arima_2026_entries.csv"):
 if __name__ == "__main__":
     rows, by_horse, g1w = load()
     build_train(rows, by_horse, g1w)
-    # 期待値買いの検証用: 平地の全重賞(2歳戦を除く)
-    build_train(rows, by_horse, g1w, "data/train_all.csv", target=lambda r: True)
+    # 期待値買いの検証・他のG1用: 平地の全重賞(2歳戦を含む。is_2yo 列で区別)
+    build_train(rows, by_horse, g1w, "data/train_all.csv", target=lambda r: True, include_2yo=True)
     try:
         fill_entries(by_horse, g1w)
     except FileNotFoundError:

@@ -1,22 +1,35 @@
-"""勝率から各券種の的中確率を計算する(Harville法: 2着以下は残りの馬の勝率を比例配分)。
+"""勝率から各券種の的中確率を計算する。
 
-注意: Harville法は人気馬の2・3着確率をやや高めに見積もる傾向がある。"""
+2・3着は Benter 補正つきの Harville 法: 2着は残りの馬の 勝率^λ2、3着は 勝率^λ3 に比例。
+λ<1 は人気馬の2・3着を控えめに見る補正(素の Harville 法は人気馬を高めに見積もる)。
+λ は過去の重賞1,915レースの実際の2・3着から推定した値(keiba/calib.json)。"""
+import json
+import os
 from itertools import combinations, permutations
 
 import numpy as np
 
+try:
+    with open(os.path.join(os.path.dirname(__file__), "calib.json"), encoding="utf-8") as _f:
+        CALIB = json.load(_f)["market"]
+except (OSError, KeyError, ValueError):
+    CALIB = dict(lam2=1.0, lam3=1.0)
+
 BET_TYPES = ["単勝", "複勝", "応援馬券", "枠連", "馬連", "馬単", "ワイド", "3連複", "3連単"]
 
 
-def order_probs(p):
+def order_probs(p, lam2=None, lam3=None):
     """-> (P1[i], P12[i,j], P123[i,j,k]) 着順の同時確率。"""
+    lam2 = CALIB["lam2"] if lam2 is None else lam2
+    lam3 = CALIB["lam3"] if lam3 is None else lam3
     p = np.asarray(p, float)
     n = len(p)
-    rest1 = np.clip(1 - p, 1e-12, None)
-    P12 = p[:, None] * p[None, :] / rest1[:, None]
+    q2, q3 = p ** lam2, p ** lam3
+    rest1 = np.clip(q2.sum() - q2, 1e-12, None)
+    P12 = p[:, None] * q2[None, :] / rest1[:, None]
     np.fill_diagonal(P12, 0)
-    rest2 = np.clip(1 - p[:, None] - p[None, :], 1e-12, None)
-    P123 = P12[:, :, None] * p[None, None, :] / rest2[:, :, None]
+    rest2 = np.clip(q3.sum() - q3[:, None] - q3[None, :], 1e-12, None)
+    P123 = P12[:, :, None] * q3[None, None, :] / rest2[:, :, None]
     idx = np.arange(n)
     P123[idx, :, idx] = 0
     P123[:, idx, idx] = 0
@@ -24,10 +37,10 @@ def order_probs(p):
     return p, P12, P123
 
 
-def bet_probs(p, gates=None):
+def bet_probs(p, gates=None, lam2=None, lam3=None):
     """券種 -> {組(馬のindexのtuple, 枠連は枠番のtuple): 的中確率}。"""
     n = len(p)
-    P1, P12, P123 = order_probs(p)
+    P1, P12, P123 = order_probs(p, lam2, lam3)
     places = 2 if n <= 7 else 3  # 7頭以下は複勝2着まで
     top3 = P123.sum(axis=(1, 2)) + P123.sum(axis=(0, 2)) + P123.sum(axis=(0, 1))
     top2 = P12.sum(axis=1) + P12.sum(axis=0)
