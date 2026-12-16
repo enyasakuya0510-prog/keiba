@@ -32,10 +32,16 @@ def parse_result(t):
         d = {k: txt(v) for k, v in re.findall(r'<td class="(\w+)"[^>]*>(.*?)</td>', tr, re.S | re.I)}
         if "place" not in d:
             tds = [txt(v) for v in re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S | re.I)]
+            alt = re.search(r'alt="(\d)"', tr)
             if len(tds) == 15 and re.fullmatch(SEX, tds[4]):
-                d = dict(place=tds[0], horse=tds[3], age=tds[4], pop=tds[14])
+                d = dict(place=tds[0], horse=tds[3], age=tds[4], weight=tds[5], jockey=tds[7],
+                         trainer=tds[13], pop=tds[14], waku=alt.group(1) if alt else "")
             elif len(tds) == 15 and tds[0].isdigit() and tds[5] in ("牡", "牝", "せん", "セン") and tds[6].isdigit():
-                d = dict(place=tds[0], horse=tds[4], age=tds[5] + tds[6], pop=tds[14])
+                d = dict(place=tds[0], horse=tds[4], age=tds[5] + tds[6], weight=tds[7], jockey=tds[8],
+                         trainer=tds[13], pop=tds[14], waku=tds[1])
+        else:
+            w = re.search(r"/waku/(\d)\.png", tr)
+            d["waku"] = w.group(1) if w else ""
         if "horse" in d and re.fullmatch(SEX, d.get("age", "")):
             out.append(d)
     return out
@@ -67,7 +73,7 @@ if __name__ == "__main__":
     y0, y1 = int(sys.argv[1]), int(sys.argv[2])
     with open("data/jyusyo_results.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f, lineterminator="\n")
-        w.writerow("date,race,grade,venue,surface,dist,horse,finish,field,popularity".split(","))
+        w.writerow("date,race,grade,venue,surface,dist,horse,finish,field,popularity,age,sex,gate,weight,jockey,trainer".split(","))
         for y in range(y0, y1 + 1):
             lst = parse_list(get(f"{ROOT}/datafile/seiseki/replay/{y}/jyusyo.html"), y)
             n = 0
@@ -77,7 +83,9 @@ if __name__ == "__main__":
                 rows = parse_result(get(ROOT + r["href"]))
                 for d in rows:
                     w.writerow([r["date"], r["race"], r["grade"], r["venue"], r["surface"], r["dist"], d["horse"],
-                                d["place"] if d["place"].isdigit() else "", len(rows), d.get("pop", "")])
+                                d["place"] if d["place"].isdigit() else "", len(rows), d.get("pop", ""),
+                                re.sub(r"\D", "", d["age"]), re.sub(r"\d", "", d["age"]), d.get("waku", ""),
+                                re.sub(r"[^\d.]", "", d.get("weight", "")), d.get("jockey", ""), d.get("trainer", "")])
                 n += bool(rows)
             f.flush()
             print(y, "races", len(lst), "with results", n, flush=True)

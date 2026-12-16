@@ -12,13 +12,13 @@ from keiba.model import ConditionalLogit
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("entries")
-    ap.add_argument("--history", default="data/arima_history.csv")
+    ap.add_argument("--history", default="data/train_races.csv")
     ap.add_argument("--html", default="report.html")
-    ap.add_argument("--l2", type=float, default=None, help="正則化の強さ(既定: 人気ありは30、なしは10)")
+    ap.add_argument("--l2", type=float, default=None, help="正則化の強さ(既定: 30)")
     ap.add_argument("--no-market", action="store_true", help="人気・オッズ特徴量を使わない(出走表確定前向け)")
     a = ap.parse_args()
 
-    l2 = a.l2 if a.l2 is not None else (10.0 if a.no_market else 30.0)
+    l2 = a.l2 if a.l2 is not None else 30.0
     model = ConditionalLogit(l2, not a.no_market)
     hist = []
     if os.path.exists(a.history):

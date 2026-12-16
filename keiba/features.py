@@ -43,14 +43,14 @@ def _num(s):
 
 
 def read_races(path):
-    """CSV -> {year: [row dict, ...]}。finish列が無い/空でも読める(出走表用)。"""
+    """CSV -> {race_id(無ければ year): [row dict, ...]}。finish列が空でも読める(出走表用)。"""
     races = defaultdict(list)
     with open(path, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             if not row.get("horse"):
                 continue
             row["year"] = int(row["year"])
-            races[row["year"]].append(row)
+            races[row.get("race_id") or row["year"]].append(row)
     return dict(races)
 
 
