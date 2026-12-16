@@ -21,9 +21,9 @@ def run(path="data/arima_history.csv", l2=3.0):
         rank = int((p > p[win]).sum()) + 1
         hit += rank == 1
         ll += np.log(p[win] + 1e-12)
-        # ベースライン: オッズ逆数
-        odds = np.array([float(r["odds"]) for r in rows])
-        bp = (1 / odds) / (1 / odds).sum()
+        # ベースライン: 人気順の逆数
+        pop = np.array([float(r["popularity"]) for r in rows])
+        bp = (1 / pop) / (1 / pop).sum()  # 人気順の逆数
         base_hit += int(np.argmax(bp) == win)
         base_ll += np.log(bp[win] + 1e-12)
         print(f"{year}  {rows[win]['horse']:<12}  {rows[int(np.argmax(p))]['horse']:<12}  {rank}")
