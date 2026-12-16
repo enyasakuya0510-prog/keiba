@@ -12,7 +12,7 @@ from datetime import date, timedelta
 
 FEATURE_COLS = ["recent3_avg_finish", "g1_wins", "g1_place_rate", "last_g1_finish",
                 "long_win_rate", "nakayama_top3_rate", "ran_2500", "jockey_g1_wins", "trainer_g1_wins"]
-TRAIN_COLS = ["race_id", "year", "date", "race", "dist", "is_arima", "horse", "finish", "popularity",
+TRAIN_COLS = ["race_id", "year", "date", "race", "grade", "surface", "dist", "is_arima", "horse", "finish", "popularity",
               "age", "sex", "sex_f", "gate", "num", "weight", "jockey", "trainer"] + FEATURE_COLS
 ARIMA_2026 = date(2026, 12, 27)
 
@@ -83,13 +83,14 @@ def is_target(r):
     return r["grade"] == 1 and r["surface"] == "芝" and r["dist"] >= 2000 and r["age"] != "2"
 
 
-def build_train(rows, by_horse, g1w, path="data/train_races.csv"):
+def build_train(rows, by_horse, g1w, path="data/train_races.csv", target=None):
+    target = target or is_target
     races = defaultdict(list)
     for r in rows:
         races[(r["date"], r["race"])].append(r)
     out = []
     for (dt, name), rs in sorted(races.items()):
-        if not is_target(rs[0]) or any(x["age"] == "2" for x in rs):
+        if not target(rs[0]) or any(x["age"] == "2" for x in rs):
             continue
         if sum(x["fin"] == 1 for x in rs) != 1:
             continue  # 同着などは除外
@@ -97,7 +98,7 @@ def build_train(rows, by_horse, g1w, path="data/train_races.csv"):
         for x in rs:
             if not x["popularity"]:
                 continue  # 取消・除外
-            f = dict(race_id=f"{dt}_{name}", year=d.year, date=dt, race=name, dist=x["dist"],
+            f = dict(race_id=f"{dt}_{name}", year=d.year, date=dt, race=name, dist=x["dist"], grade=x["grade"], surface=x["surface"],
                      is_arima=int(name == "有馬記念"), horse=x["horse"], finish=x["finish"],
                      popularity=x["popularity"], age=x["age"], sex=x["sex"], sex_f=int(x["sex"] == "牝"),
                      gate=x["gate"], num=x["num"], weight=x["weight"], jockey=x["jockey"], trainer=x["trainer"])
@@ -125,6 +126,8 @@ def fill_entries(by_horse, g1w, path="data/arima_2026_entries.csv"):
 if __name__ == "__main__":
     rows, by_horse, g1w = load()
     build_train(rows, by_horse, g1w)
+    # 期待値買いの検証用: 平地の全重賞(2歳戦を除く)
+    build_train(rows, by_horse, g1w, "data/train_all.csv", target=lambda r: True)
     try:
         fill_entries(by_horse, g1w)
     except FileNotFoundError:
