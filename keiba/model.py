@@ -2,7 +2,7 @@
 import numpy as np
 from scipy.optimize import minimize
 
-from .features import FEATURES, PRIOR_WEIGHTS
+from .features import FEATURES, MARKET, PRIOR_WEIGHTS
 
 
 def softmax(s):
@@ -12,9 +12,11 @@ def softmax(s):
 
 
 class ConditionalLogit:
-    def __init__(self, l2=1.0):
+    def __init__(self, l2=1.0, use_market=True):
         self.l2 = l2
-        self.w = np.array([PRIOR_WEIGHTS[f] for f in FEATURES])
+        self.names = [f for f in FEATURES if use_market or f not in MARKET]
+        self.idx = [FEATURES.index(f) for f in self.names]
+        self.w = np.array([PRIOR_WEIGHTS[f] for f in self.names])
         self.fitted = False
 
     def fit(self, races):
@@ -22,8 +24,9 @@ class ConditionalLogit:
         data = [(X, w) for X, w in races if w is not None]
         if not data:
             return self
-        d = len(FEATURES)
-        prior = np.array([PRIOR_WEIGHTS[f] for f in FEATURES])
+        d = len(self.names)
+        prior = np.array([PRIOR_WEIGHTS[f] for f in self.names])
+        data = [(X[:, self.idx], w) for X, w in data]
 
         def nll(w):
             loss = 0.5 * self.l2 * np.sum((w - prior) ** 2)  # 事前重みへの縮小
@@ -41,4 +44,4 @@ class ConditionalLogit:
         return self
 
     def predict_proba(self, X):
-        return softmax(X @ self.w)
+        return softmax(X[:, self.idx] @ self.w)

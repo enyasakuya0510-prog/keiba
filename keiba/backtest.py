@@ -7,7 +7,8 @@ from .features import build_dataset, read_races
 from .model import ConditionalLogit, softmax
 
 
-def run(path="data/arima_history.csv", l2=3.0):
+def run(path="data/arima_history.csv", l2=None, use_market=True):
+    l2 = l2 if l2 is not None else (30.0 if use_market else 10.0)
     ds = [d for d in build_dataset(read_races(path)) if d[3] is not None]
     if len(ds) < 5:
         print(f"勝ち馬付きのレースが{len(ds)}件しかありません(5件以上必要)。data/arima_history.csv を埋めてください。")
@@ -16,7 +17,7 @@ def run(path="data/arima_history.csv", l2=3.0):
     ll = base_ll = 0.0
     print("year  勝ち馬        モデル予想1位   勝ち馬の予測順位")
     for k, (year, rows, X, win) in enumerate(ds):
-        m = ConditionalLogit(l2).fit([(x, w) for j, (_, _, x, w) in enumerate(ds) if j != k])
+        m = ConditionalLogit(l2, use_market).fit([(x, w) for j, (_, _, x, w) in enumerate(ds) if j != k])
         p = m.predict_proba(X)
         rank = int((p > p[win]).sum()) + 1
         hit += rank == 1
@@ -35,4 +36,6 @@ def run(path="data/arima_history.csv", l2=3.0):
 
 
 if __name__ == "__main__":
-    run(*(sys.argv[1:2]))
+    for um in (True, False):
+        print(f"\n=== 人気・オッズ特徴量: {'あり' if um else 'なし'} ===")
+        run(sys.argv[1] if len(sys.argv) > 1 else "data/arima_history.csv", use_market=um)

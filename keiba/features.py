@@ -24,6 +24,8 @@ FEATURES = [
     "age", "sex_f", "gate", "weight",
 ]
 
+MARKET = ("log_odds", "log_pop")  # 人気・オッズ由来(出走表確定前は使えない)
+
 # 履歴データが無いときの手置き事前重み(符号は「大きいほど勝ちやすい」)
 PRIOR_WEIGHTS = {
     "log_odds": -0.9, "log_pop": -0.9, "weight": 0.0, "recent3_avg_finish": -0.25, "g1_wins": 0.25,
