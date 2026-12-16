@@ -33,6 +33,9 @@ def main(year=2026):
             if sx:
                 r.update(sex=sx.group(1), age=sx.group(2), sex_f=int(sx.group(1) == "牝"), trainer=sx.group(3))
         rows.append(r)
+    if not rows:  # 取得の一時的な失敗で出走表を空にしない
+        print("登録馬が0頭でした。既存の data/arima_2026_entries.csv を使います")
+        return None
     with open("data/arima_2026_entries.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, COLS, lineterminator="\n"); w.writeheader(); w.writerows(rows)
     print(len(rows), "頭:", [r["horse"] for r in rows])

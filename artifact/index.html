@@ -43,6 +43,16 @@ td:nth-child(3){width:45%}
 .waku{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:5px;border:1.5px solid #222;font-weight:700;font-size:14px;margin-right:8px}
 .warn{border-left:4px solid var(--acc);padding:10px 14px;background:var(--turf2);border-radius:0 8px 8px 0;margin:0}
 .note{font-size:14px;color:var(--mute)}
+.calc .note{font-size:14px;color:var(--mute)}
+.calc{border:1.5px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:14px}
+.calc label{font-weight:700;display:block;margin-bottom:6px}
+.calc .row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.calc input{font:inherit;font-size:20px;width:5.5em;min-height:44px;padding:4px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.calc button{font:inherit;min-height:44px;padding:0 10px;border:1.5px solid var(--turf);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer}
+.calc .note{margin:8px 0 0}
+.pay{margin:8px 0 0;font-size:15px;line-height:1.5}.pay b{font-size:18px}
+.card.lead .pay{color:#fff}.avg{font-size:13px;color:var(--mute)}.card.lead .avg{color:#d9ecdf}
+.est{font-size:12px;border:1px solid currentColor;border-radius:4px;padding:0 4px;opacity:.8}
 footer{background:var(--turf);color:#d9ecdf;font-size:14px}
 table.hist td,table.hist th{width:auto;white-space:nowrap}.mute{color:var(--mute);font-size:13px}
 .ok{color:var(--turf)}@media (prefers-color-scheme:dark){.ok{color:#7fd49e}}
@@ -52,12 +62,16 @@ table.hist td,table.hist th{width:auto;white-space:nowrap}.mute{color:var(--mute
 <header class="band"><div class="in">
 <h1>有馬記念 本命チェッカー</h1>
 <p>券種ごとに、一番当たりやすい買い目とその確率です。JRAの最新の成績とオッズで自動更新しています。</p>
-<div class="meta"><span><b>12月27日(日)</b> 中山11R 芝2500m</span><span>更新 <b>12月16日 19:05</b></span><span>成績 12月13日の重賞まで</span><span>オッズは未発売(12月26日から反映)</span></div>
+<div class="meta"><span><b>12月27日(日)</b> 中山11R 芝2500m</span><span>更新 <b>12月17日 07:22</b></span><span>成績 12月13日の重賞まで</span><span>オッズは未発売(12月26日から反映)</span></div>
 </div>
 <svg viewBox="0 0 1200 46" preserveAspectRatio="none" aria-hidden="true"><path d="M0 30 Q600 6 1200 30 L1200 46 L0 46Z" fill="#0b3a24"/><path d="M0 30 Q600 6 1200 30" fill="none" stroke="#fff" stroke-width="3"/></svg>
 </header>
 <section class="band"><div class="in">
-<div class="grid"><article class="card lead"><h3>単勝</h3><p class="pick">クロワデュノール</p><p class="pr"><span class="big">18.7%</span> の確率で的中</p></article><article class="card"><h3>複勝</h3><p class="pick">クロワデュノール</p><p class="pr"><span class="big">44.9%</span> の確率で的中</p></article><article class="card"><h3>応援馬券</h3><p class="pick">クロワデュノール</p><p class="pr"><span class="big">44.9%</span> の確率で的中</p></article><article class="card"><h3>枠連</h3><p class="pick">枠順確定後に表示</p></article><article class="card"><h3>馬連</h3><p class="pick">クロワデュノール - ロブチェン</p><p class="pr"><span class="big">7.2%</span> の確率で的中</p></article><article class="card"><h3>馬単</h3><p class="pick">クロワデュノール → ロブチェン</p><p class="pr"><span class="big">3.6%</span> の確率で的中</p></article><article class="card"><h3>ワイド</h3><p class="pick">クロワデュノール - ロブチェン</p><p class="pr"><span class="big">16.9%</span> の確率で的中</p></article><article class="card"><h3>3連複</h3><p class="pick">クロワデュノール - ダノンデサイル - ロブチェン</p><p class="pr"><span class="big">3.5%</span> の確率で的中</p></article><article class="card"><h3>3連単</h3><p class="pick">クロワデュノール → ロブチェン → ダノンデサイル</p><p class="pr"><span class="big">0.6%</span> の確率で的中</p></article></div>
+<div class="calc"><label for="stake">1点に賭ける金額</label>
+<div class="row"><input id="stake" type="number" min="100" step="100" value="1000" inputmode="numeric"><span>円</span>
+<button type="button" data-v="100">100円</button><button type="button" data-v="1000">1,000円</button><button type="button" data-v="10000">1万円</button></div>
+<p class="note">各券種の本命1点にこの金額を賭けたら、当たったときにいくら戻るかを表示します。「平均」は確率をかけた期待値です。「目安」はオッズ発売前の見込み(JRAの払戻率÷確率)で、その間は平均が払戻率(75〜80%)と同じになります。発売後は実際のオッズで計算します。</p></div>
+<div class="grid"><article class="card lead"><h3>単勝</h3><p class="pick">クロワデュノール</p><p class="pr"><span class="big">18.7%</span> の確率で的中</p><p class="pay" data-k="0"></p></article><article class="card"><h3>複勝</h3><p class="pick">クロワデュノール</p><p class="pr"><span class="big">44.9%</span> の確率で的中</p><p class="pay" data-k="1"></p></article><article class="card"><h3>応援馬券</h3><p class="pick">クロワデュノール</p><p class="pr"><span class="big">44.9%</span> の確率で的中</p><p class="pay" data-k="2"></p></article><article class="card"><h3>枠連</h3><p class="pick">枠順確定後に表示</p></article><article class="card"><h3>馬連</h3><p class="pick">クロワデュノール - ロブチェン</p><p class="pr"><span class="big">7.2%</span> の確率で的中</p><p class="pay" data-k="4"></p></article><article class="card"><h3>馬単</h3><p class="pick">クロワデュノール → ロブチェン</p><p class="pr"><span class="big">3.6%</span> の確率で的中</p><p class="pay" data-k="5"></p></article><article class="card"><h3>ワイド</h3><p class="pick">クロワデュノール - ロブチェン</p><p class="pr"><span class="big">16.9%</span> の確率で的中</p><p class="pay" data-k="6"></p></article><article class="card"><h3>3連複</h3><p class="pick">クロワデュノール - ダノンデサイル - ロブチェン</p><p class="pr"><span class="big">3.5%</span> の確率で的中</p><p class="pay" data-k="7"></p></article><article class="card"><h3>3連単</h3><p class="pick">クロワデュノール → ロブチェン → ダノンデサイル</p><p class="pr"><span class="big">0.6%</span> の確率で的中</p><p class="pay" data-k="8"></p></article></div>
 <p class="note" style="margin-top:12px">確率の出し方: 成績だけのモデル。2・3着はHarville法で計算。応援馬券は同じ馬の単勝と複勝で、確率は複勝が当たる確率。対象は21頭。</p>
 </div></section>
 <section class="band" style="background:var(--turf2)"><div class="in">
@@ -74,5 +88,30 @@ table.hist td,table.hist th{width:auto;white-space:nowrap}.mute{color:var(--mute
 <p class="warn"><b>当たりやすさは儲けやすさではありません。</b>人気馬ほど確率は高く、配当は低くなります。過去の検証では、どの券種もモデルの本命を買い続けた回収率は100%未満でした。馬券は20歳から、なくなっても困らない金額で。</p>
 </div></section>
 <footer class="band"><div class="in">データ: JRA公式サイトの重賞結果・特別登録馬・オッズ。</div></footer>
+<script>
+const PAY = [{"src": "目安", "list": [["当たり", 0.1867477729778125, 4.3]]}, {"src": "目安", "list": [["当たり", 0.4487696951705413, 1.8]]}, {"src": "目安", "list": [["1着", 0.1867477729778125, 3.05], ["2・3着", 0.2620219221927288, 0.9]]}, null, {"src": "目安", "list": [["当たり", 0.07236616090049403, 10.7]]}, {"src": "目安", "list": [["当たり", 0.036206538898469094, 20.7]]}, {"src": "目安", "list": [["当たり", 0.1687002419653985, 4.6]]}, {"src": "目安", "list": [["当たり", 0.03494864376991717, 21.5]]}, {"src": "目安", "list": [["当たり", 0.0062139545922892765, 116.7]]}];
+const yen = v => Math.floor(v / 10) * 10;
+const fmt = v => yen(v).toLocaleString("ja-JP") + "円";
+function update() {
+  const inp = document.getElementById("stake");
+  let s = Math.max(100, Math.round((+inp.value || 0) / 100) * 100);
+  document.querySelectorAll(".pay").forEach(el => {
+    const o = PAY[el.dataset.k];
+    if (!o) return;
+    let avg = 0, parts = [];
+    for (const [label, p, m] of o.list) {
+      avg += p * s * m;
+      parts.push((o.list.length > 1 ? label + "なら " : "当たれば ") + "<b>" + fmt(s * m) + "</b>");
+    }
+    el.innerHTML = fmt(s) + " → " + parts.join(" / ") + (o.src === "目安" ? ' <span class="est">目安</span>' : "")
+      + '<br><span class="avg">平均 ' + fmt(avg) + "(賭け金の" + Math.round(avg / s * 100) + "%)</span>";
+  });
+}
+document.getElementById("stake").addEventListener("input", update);
+document.querySelectorAll(".calc button").forEach(b => b.addEventListener("click", () => {
+  document.getElementById("stake").value = b.dataset.v; update();
+}));
+update();
+</script>
 </body>
 </html>

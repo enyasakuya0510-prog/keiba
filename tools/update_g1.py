@@ -22,9 +22,10 @@ import fetch_jyusyo  # noqa: E402
 import numpy as np  # noqa: E402
 import raceday  # noqa: E402
 import notify  # noqa: E402
+import paycalc  # noqa: E402
 import scorecard  # noqa: E402
 from fetch_entries_2026 import curl  # noqa: E402
-from keiba.bets import BET_TYPES, bet_probs, top_picks  # noqa: E402
+from keiba.bets import BET_TYPES, bet_probs, payout_outcomes, top_picks  # noqa: E402
 from keiba.features import build_matrix  # noqa: E402
 from keiba.model import ConditionalLogit  # noqa: E402
 from keiba.ensemble import blend, fit_gbm  # noqa: E402
@@ -150,7 +151,8 @@ def predict(t, by_horse, g1w):
             label = "枠 " + " - ".join(map(str, c))
         else:
             label = (" → " if bet in ("馬単", "3連単") else " - ").join(runners[i]["horse"] for i in c)
-        picks.append(dict(bet=bet, label=label, prob=float(v)))
+        picks.append(dict(bet=bet, label=label, prob=float(v),
+                          outcomes=payout_outcomes(bet, c, float(v), runners, bp, has_odds)))
     order = np.argsort(-p)
     scorecard.save_snapshot(t, scorecard.picks_from_probs(p, runners), has_odds)
     return dict(t=t, picks=picks, has_odds=has_odds, n=len(runners), n_train=len(hist),
@@ -168,6 +170,7 @@ def section(res):
     cards = "".join(
         f'<article class="card{" lead" if i == 0 else ""}"><h3>{e(x["bet"])}</h3><p class="pick">{e(x["label"])}</p>'
         + (f'<p class="pr"><span class="big">{x["prob"] * 100:.1f}%</span> の確率で的中</p>' if x["prob"] is not None else "")
+        + (f'<p class="pay" data-k="{t["ymd"]}-{i}"></p>' if x.get("outcomes") else "")
         + "</article>" for i, x in enumerate(res["picks"]))
     mx = max(p for _, p, _, _ in res["table"])
     rows = "".join(
@@ -231,7 +234,11 @@ def score_section():
 def render(results, path="artifact_g1/index.html"):
     now = datetime.now(JST)
     body = "".join(section(r) for r in results) or '<section class="band"><div class="in"><p>今週と来週のG1は、まだ特別登録が出ていません。登録が出ると自動で表示されます。</p></div></section>'
-    page = TEMPLATE.replace("{{sections}}", body + score_section()).replace("{{updated}}", now.strftime("%-m月%-d日 %H:%M"))
+    pay = {f'{r["t"]["ymd"]}-{i}': x["outcomes"] for r in results for i, x in enumerate(r["picks"]) if x.get("outcomes")}
+    if results:
+        body = f'<section class="band"><div class="in">{paycalc.HTML}</div></section>' + body
+    page = TEMPLATE.replace("{{sections}}", body + score_section()).replace("{{calc_css}}", paycalc.CSS) \
+        .replace("{{calc_js}}", paycalc.js(json.dumps(pay, ensure_ascii=False)) if results else "").replace("{{updated}}", now.strftime("%-m月%-d日 %H:%M"))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         f.write(page)
@@ -283,6 +290,7 @@ table.score th,table.score td{width:auto;padding:6px 8px;border-bottom:1px solid
 table.score tbody th{text-align:left;font-weight:700;position:sticky;left:0;background:var(--bg)}
 .ok{color:var(--turf);font-weight:700}:root[data-theme=dark] .ok{color:#7fd49e}@media (prefers-color-scheme:dark){.ok{color:#7fd49e}}
 .ng{color:var(--mute)}.ref{font-size:12px;font-weight:400;color:var(--mute);border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-left:6px}
+{{calc_css}}
 footer{background:var(--turf);color:#d9ecdf;font-size:14px}
 </style>
 </head>
@@ -298,6 +306,7 @@ footer{background:var(--turf);color:#d9ecdf;font-size:14px}
 <p class="warn"><b>当たりやすさは儲けやすさではありません。</b>人気馬ほど確率は高く、配当は低くなります。過去の検証では、どの券種もモデルの本命を買い続けた回収率は100%未満でした。2歳戦は過去の成績が少ないため、予想の精度は低めです。馬券は20歳から、なくなっても困らない金額で。</p>
 </div></section>
 <footer class="band"><div class="in">データ: JRA公式サイトの重賞結果・特別登録馬・オッズ。応援馬券は同じ馬の単勝と複勝(確率は複勝)。2・3着の確率は過去の結果で補正したHarville法。</div></footer>
+{{calc_js}}
 </body>
 </html>
 """

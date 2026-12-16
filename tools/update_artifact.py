@@ -13,8 +13,9 @@ import build_features as bf  # noqa: E402
 import fetch_entries_2026  # noqa: E402
 import fetch_jyusyo  # noqa: E402
 import numpy as np  # noqa: E402
+import paycalc  # noqa: E402
 import raceday  # noqa: E402
-from keiba.bets import BET_TYPES, bet_probs, top_picks  # noqa: E402
+from keiba.bets import BET_TYPES, payout_outcomes, bet_probs, top_picks  # noqa: E402
 from keiba.features import build_matrix, read_races  # noqa: E402
 from keiba.model import ConditionalLogit
 from keiba.ensemble import blend, fit_gbm  # noqa: E402
@@ -24,10 +25,19 @@ JST = timezone(timedelta(hours=9))
 BLEND = 0.3  # オッズがあるとき、モデルの重み(残りはオッズ)
 
 
+PAIR_ODDS = {}  # {"馬連": {(a, b): オッズ}, "ワイド": {(a, b): 下限オッズ}}(馬番、a<b)
+
+
 def runners_from_odds():
     pages = raceday.find_race(RACE_DAY.strftime("%Y%m%d"), "06", 11)
     if not pages:
         return None
+    for bet, kind in (("馬連", "4"), ("ワイド", "5")):
+        if kind in pages:
+            try:
+                PAIR_ODDS[bet] = raceday.parse_pairs(raceday.post("/JRADB/accessO.html", pages[kind]))
+            except Exception as ex:  # オッズ表の形式が変わっても単勝・複勝の表示は続ける
+                print(bet, "オッズの取得をスキップ:", ex)
     rows = raceday.parse_tanpuku(raceday.post("/JRADB/accessO.html", pages["1"]))
     if len(rows) < 2:
         return None
@@ -95,7 +105,8 @@ def main():
             sub = f"単勝 {runners[c[0]]['tan']}倍"
         if has_odds and bet in ("複勝", "応援馬券") and runners[c[0]].get("fuku"):
             sub = (sub + " / " if sub else "") + f"複勝 {runners[c[0]]['fuku']}倍〜"
-        picks.append(dict(bet=bet, label=label, prob=float(v), sub=sub))
+        picks.append(dict(bet=bet, label=label, prob=float(v), sub=sub,
+                          outcomes=payout_outcomes(bet, c, float(v), runners, bp, has_odds, PAIR_ODDS)))
 
     order = np.argsort(-p)
     table = [dict(name=runners[i]["horse"], p=float(p[i]), num=runners[i].get("num", ""),
@@ -145,14 +156,17 @@ def render(picks, table, st, path="artifact/index.html"):
         f'<p class="pick">{e(x["label"])}</p>'
         + (f'<p class="pr"><span class="big">{x["prob"] * 100:.1f}%</span> の確率で的中</p>' if x["prob"] is not None else "")
         + (f'<p class="sub">{e(x["sub"])}</p>' if x["sub"] else "")
+        + (f'<p class="pay" data-k="{i}"></p>' if x.get("outcomes") else "")
         + "</article>" for i, x in enumerate(picks))
+    pay = json.dumps([x.get("outcomes") for x in picks], ensure_ascii=False)
     mx = max(t["p"] for t in table)
     rows = "".join(
         f'<tr><td>{i}</td><td>'
         + (f'<span class="waku" style="background:{WAKU[t["gate"]][0]};color:{WAKU[t["gate"]][1]}">{e(t["num"])}</span>' if t["gate"] in WAKU else "")
         + f'{e(t["name"])}</td><td><div class="bar" style="width:{t["p"] / mx * 100:.1f}%"></div></td>'
         f'<td class="n">{t["p"] * 100:.1f}%</td></tr>' for i, t in enumerate(table, 1))
-    page = TEMPLATE.replace("{{cards}}", cards).replace("{{rows}}", rows).replace("{{history}}", history_section())
+    page = TEMPLATE.replace("{{calc}}", paycalc.HTML).replace("{{calc_css}}", paycalc.CSS) \
+        .replace("{{calc_js}}", paycalc.js(pay)).replace("{{cards}}", cards).replace("{{rows}}", rows).replace("{{history}}", history_section())
     for k, v in st.items():
         page = page.replace("{{" + k + "}}", e(str(v)))
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -205,6 +219,7 @@ td:nth-child(3){width:45%}
 .waku{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:5px;border:1.5px solid #222;font-weight:700;font-size:14px;margin-right:8px}
 .warn{border-left:4px solid var(--acc);padding:10px 14px;background:var(--turf2);border-radius:0 8px 8px 0;margin:0}
 .note{font-size:14px;color:var(--mute)}
+{{calc_css}}
 footer{background:var(--turf);color:#d9ecdf;font-size:14px}
 table.hist td,table.hist th{width:auto;white-space:nowrap}.mute{color:var(--mute);font-size:13px}
 .ok{color:var(--turf)}@media (prefers-color-scheme:dark){.ok{color:#7fd49e}}
@@ -219,7 +234,7 @@ table.hist td,table.hist th{width:auto;white-space:nowrap}.mute{color:var(--mute
 <svg viewBox="0 0 1200 46" preserveAspectRatio="none" aria-hidden="true"><path d="M0 30 Q600 6 1200 30 L1200 46 L0 46Z" fill="#0b3a24"/><path d="M0 30 Q600 6 1200 30" fill="none" stroke="#fff" stroke-width="3"/></svg>
 </header>
 <section class="band"><div class="in">
-<div class="grid">{{cards}}</div>
+{{calc}}<div class="grid">{{cards}}</div>
 <p class="note" style="margin-top:12px">確率の出し方: {{basis}}。2・3着はHarville法で計算。応援馬券は同じ馬の単勝と複勝で、確率は複勝が当たる確率。対象は{{n}}頭。</p>
 </div></section>
 <section class="band" style="background:var(--turf2)"><div class="in">
@@ -231,7 +246,7 @@ table.hist td,table.hist th{width:auto;white-space:nowrap}.mute{color:var(--mute
 <p class="warn"><b>当たりやすさは儲けやすさではありません。</b>人気馬ほど確率は高く、配当は低くなります。過去の検証では、どの券種もモデルの本命を買い続けた回収率は100%未満でした。馬券は20歳から、なくなっても困らない金額で。</p>
 </div></section>
 <footer class="band"><div class="in">データ: JRA公式サイトの重賞結果・特別登録馬・オッズ。</div></footer>
-</body>
+{{calc_js}}</body>
 </html>
 """
 

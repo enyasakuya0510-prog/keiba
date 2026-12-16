@@ -96,3 +96,43 @@ def is_hit(bet, combo, finish, gates=None):
     if bet == "枠連":
         return gates is not None and tuple(sorted((int(gates[first]), int(gates[second])))) == tuple(combo)
     raise ValueError(bet)
+
+
+# JRAの払戻率(控除後に払い戻される割合)
+RETURN_RATE = {"単勝": 0.80, "複勝": 0.80, "応援馬券": 0.80, "枠連": 0.775, "馬連": 0.775, "ワイド": 0.775,
+               "馬単": 0.75, "3連複": 0.75, "3連単": 0.725}
+
+
+def estimated_odds(bet, prob):
+    """確率から見たオッズの目安(払戻率 / 確率)。実際のオッズは人気の偏りで上下する。"""
+    if not prob:
+        return None
+    return max(1.0, round(RETURN_RATE[bet] / prob, 1))
+
+
+def payout_outcomes(bet, c, prob, runners, bp, has_odds, pair_odds=None):
+    """賭け金1円あたりの払戻 -> dict(src=実際/目安, list=[(場合, 確率, 倍率)])。
+    応援馬券は賭け金を単勝と複勝に半分ずつ。"""
+    def real(i, key):
+        try:
+            return float(runners[i][key]) if has_odds and runners[i].get(key) else None
+        except (TypeError, ValueError):
+            return None
+    if bet in ("単勝", "複勝", "応援馬券"):
+        i = c[0]
+        pw = float(bp["単勝"][(i,)])
+        pp = float(bp["複勝"][(i,)])
+        tan, fuku = real(i, "tan"), real(i, "fuku")
+        src = "実際" if (tan if bet == "単勝" else fuku) else "目安"
+        tan = tan or estimated_odds("単勝", pw)
+        fuku = fuku or estimated_odds("複勝", pp)
+        if bet == "単勝":
+            return dict(src=src, list=[("当たり", pw, tan)])
+        if bet == "複勝":
+            return dict(src=src, list=[("当たり", pp, fuku)])
+        return dict(src=src, list=[("1着", pw, (tan + fuku) / 2), ("2・3着", max(pp - pw, 0), fuku / 2)])
+    o = None
+    if pair_odds and bet in pair_odds and has_odds:
+        nums = tuple(sorted(int(runners[i]["num"]) for i in c))
+        o = pair_odds[bet].get(nums)
+    return dict(src="実際" if o else "目安", list=[("当たり", prob, o or estimated_odds(bet, prob))])
