@@ -14,7 +14,9 @@ from datetime import date, timedelta
 FEATURE_COLS = ["recent3_avg_finish", "g1_wins", "g1_place_rate", "last_g1_finish",
                 "long_win_rate", "nakayama_top3_rate", "ran_2500", "jockey_g1_wins", "trainer_g1_wins",
                 "front_ratio", "late_speed", "wet_fit", "hw_abs", "hweight",
-                "recent_pop", "days_since", "last_finish", "best3", "nakayama_long_best", "last_grade"]
+                "recent_pop", "days_since", "last_finish", "best3", "nakayama_long_best", "last_grade",
+                "speed_best", "speed_last3", "gap_last3",
+                "jockey_win_rate", "jockey_top3_rate", "trainer_win_rate", "trainer_top3_rate"]
 TRAIN_COLS = ["race_id", "year", "date", "race", "grade", "surface", "dist", "is_arima", "is_2yo", "horse", "finish", "popularity",
               "age", "sex", "sex_f", "gate", "num", "weight", "jockey", "trainer"] + FEATURE_COLS
 ARIMA_2026 = date(2026, 12, 27)
@@ -62,6 +64,21 @@ def load(path="data/jyusyo_results.csv", include_all=None):
             r["pos"] = int(r["corner1"]) / n if r.get("corner1") else None
             r["fr"] = r["fin"] / n if r["fin"] else None
             r["f3r"] = (f3.index(float(r["f3"])) + 1) / len(f3) if r.get("f3") and len(f3) > 3 else None
+    # 能力指数: 基準タイム(同じ場・馬場・距離・良/道悪の、それ以前の勝ちタイムの中央値)より何%速いか
+    pars = defaultdict(list)
+    for key in sorted(by_race, key=lambda k: k[0]):
+        rs = by_race[key]
+        r0 = rs[0]
+        win = next((float(r["time"]) for r in rs if r["fin"] == 1 and r.get("time")), None)
+        pk = (r0["venue"], r0["surface"], r0["dist"], r0.get("going", "良") in ("良", ""))
+        prior = pars[pk]
+        par = sorted(prior)[len(prior) // 2] if len(prior) >= 3 else None
+        for r in rs:
+            t = float(r["time"]) if r.get("time") else None
+            r["sf"] = round((par - t) / par * 100, 3) if (par and t) else None
+            r["gap"] = min(t - win, 3.0) if (t and win) else None
+        if win:
+            prior.append(win)
     by_horse, g1_wins_by = defaultdict(list), defaultdict(list)
     for r in rows:
         by_horse[r["horse"]].append(r)
@@ -134,6 +151,13 @@ def horse_features(runs, asof, going=""):
     if nl:
         out["nakayama_long_best"] = min(min(nl), 10)
     out["last_grade"] = {1: 3, 2: 2, 3: 1}.get(last["grade"], 0)
+    sf = [r["sf"] for r in past if r.get("sf") is not None and r["d"] >= asof - timedelta(days=365)]
+    if sf:
+        out["speed_best"] = max(sf)
+        out["speed_last3"] = round(sum(sf[-3:]) / len(sf[-3:]), 3)
+    gp = [r["gap"] for r in past if r.get("gap") is not None][-3:]
+    if gp:
+        out["gap_last3"] = round(sum(gp) / len(gp), 2)
     return out
 
 
@@ -150,8 +174,46 @@ def runner_features(r, by_horse, g1w, asof, going=""):
     """当日用: 出走馬1頭の特徴量をまとめて付ける(r に hweight/hw_change があれば馬体重も)。"""
     r.update(horse_features(by_horse.get(r["horse"], []), asof, going))
     r.update(people_features(g1w, r.get("jockey", ""), r.get("trainer", ""), asof))
+    r.update(people_rates(r.get("jockey", ""), r.get("trainer", ""), asof))
     r.update(race_day_features(going, r.get("hweight", ""), r.get("hw_change", "")))
     return r
+
+
+_PEOPLE = None
+
+
+def people_rates_index():
+    """全レース(重賞以外を含む)から、騎手・調教師ごとの出走日と着順の一覧を作る(1回だけ)。"""
+    global _PEOPLE
+    if _PEOPLE is None:
+        import bisect  # noqa: F401
+        import fetch_all_races
+        idx = defaultdict(list)
+        for r in fetch_all_races.read_all():
+            if r["surface"] not in ("芝", "ダ"):
+                continue
+            fin = int(r["finish"]) if r["finish"] else 99
+            idx["J" + norm(r["jockey"])].append((r["date"], fin))
+            idx["T" + norm(r["trainer"])].append((r["date"], fin))
+        for v in idx.values():
+            v.sort()
+        _PEOPLE = idx
+    return _PEOPLE
+
+
+def people_rates(jockey, trainer, asof, days=365):
+    """直近 days 日の全レースでの勝率・3着内率(騎手・調教師)。出走10回未満は欠損。"""
+    import bisect
+    idx = people_rates_index()
+    lo, hi = (asof - timedelta(days=days)).isoformat(), asof.isoformat()
+    out = {}
+    for pre, name, key in (("J", jockey, "jockey"), ("T", trainer, "trainer")):
+        v = idx.get(pre + norm(name), []) if name else []
+        a, b = bisect.bisect_left(v, (lo,)), bisect.bisect_left(v, (hi,))
+        runs = v[a:b]
+        out[key + "_win_rate"] = round(sum(f == 1 for _, f in runs) / len(runs), 4) if len(runs) >= 10 else ""
+        out[key + "_top3_rate"] = round(sum(f <= 3 for _, f in runs) / len(runs), 4) if len(runs) >= 10 else ""
+    return out
 
 
 def is_target(r):
@@ -180,6 +242,7 @@ def build_train(rows, by_horse, g1w, path="data/train_races.csv", target=None, i
             f.update(horse_features(by_horse[x["horse"]], d, x.get("going", "")))
             f.update(race_day_features(x.get("going", ""), x.get("hweight", ""), x.get("hw_change", "")))
             f.update(people_features(g1w, x["jockey"], x["trainer"], d))
+            f.update(people_rates(x["jockey"], x["trainer"], d))
             out.append(f)
     with open(path, "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, TRAIN_COLS, lineterminator="\n"); w.writeheader(); w.writerows(out)
@@ -197,6 +260,7 @@ def fill_entries(by_horse, g1w, path="data/arima_2026_entries.csv", going=""):
         r.update(horse_features(by_horse.get(r["horse"], []), ARIMA_2026, going))
         r.update(race_day_features(going, r.get("hweight_today", ""), r.get("hw_change_today", "")))
         r.update(people_features(g1w, r.get("jockey", ""), r.get("trainer", ""), ARIMA_2026))
+        r.update(people_rates(r.get("jockey", ""), r.get("trainer", ""), ARIMA_2026))
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, cols, lineterminator="\n", extrasaction="ignore"); w.writeheader(); w.writerows(rows)
     print(f"{path}: {len(rows)}頭")

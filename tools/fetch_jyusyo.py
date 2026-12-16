@@ -36,11 +36,11 @@ def parse_result(t):
             alt = re.search(r'alt="(\d)"', tr)
             if len(tds) == 15 and re.fullmatch(SEX, tds[4]):
                 d = dict(place=tds[0], horse=tds[3], age=tds[4], weight=tds[5], jockey=tds[7],
-                         trainer=tds[13], pop=tds[14], waku=alt.group(1) if alt else "", num=tds[2], f3=tds[10],
+                         trainer=tds[13], pop=tds[14], waku=alt.group(1) if alt else "", num=tds[2], f3=tds[10], time=tds[8],
                          h_weight=f"{tds[11]} ({tds[12]})")
             elif len(tds) == 15 and tds[0].isdigit() and tds[5] in ("牡", "牝", "せん", "セン") and tds[6].isdigit():
                 d = dict(place=tds[0], horse=tds[4], age=tds[5] + tds[6], weight=tds[7], jockey=tds[8],
-                         trainer=tds[13], pop=tds[14], waku=tds[1], num=tds[2],
+                         trainer=tds[13], pop=tds[14], waku=tds[1], num=tds[2], time=tds[9],
                          h_weight=f"{tds[11]} ({tds[12]})")
         else:
             w = re.search(r"/waku/(\d)\.png", tr)
@@ -109,13 +109,19 @@ def parse_list(t, year):
                           href=href))
     return races
 
+def to_sec(t):
+    """'1:58.1' -> 118.1"""
+    m = re.match(r"\s*(?:(\d+):)?(\d+)\.(\d)", t or "")
+    return f"{int(m.group(1) or 0) * 60 + int(m.group(2)) + int(m.group(3)) / 10:.1f}" if m else ""
+
+
 def result_row(r, d, n, going=""):
     hw, hc = split_hw(d.get("h_weight", ""))
     return [r["date"], r["race"], r["grade"], r["venue"], r["surface"], r["dist"], d["horse"],
             d["place"] if d["place"].isdigit() else "", n, d.get("pop", ""),
             re.sub(r"\D", "", d["age"]), re.sub(r"\d", "", d["age"]), d.get("waku", ""),
             re.sub(r"[^\d.]", "", d.get("weight", "")), d.get("jockey", ""), d.get("trainer", ""), d.get("num", ""),
-            d.get("c1", ""), d.get("c4", ""), re.sub(r"[^\d.]", "", d.get("f3", "")), going, hw, hc]
+            d.get("c1", ""), d.get("c4", ""), re.sub(r"[^\d.]", "", d.get("f3", "")), going, hw, hc, to_sec(d.get("time", ""))]
 
 
 def update(y):
@@ -154,7 +160,7 @@ if __name__ == "__main__":
     pw.writerow(["race_id", "bet", "combo", "yen"])
     with open("data/jyusyo_results.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f, lineterminator="\n")
-        w.writerow("date,race,grade,venue,surface,dist,horse,finish,field,popularity,age,sex,gate,weight,jockey,trainer,num,corner1,corner4,f3,going,hweight,hw_change".split(","))
+        w.writerow("date,race,grade,venue,surface,dist,horse,finish,field,popularity,age,sex,gate,weight,jockey,trainer,num,corner1,corner4,f3,going,hweight,hw_change,time".split(","))
         for y in range(y0, y1 + 1):
             lst = parse_list(get(f"{ROOT}/datafile/seiseki/replay/{y}/jyusyo.html"), y)
             n = 0

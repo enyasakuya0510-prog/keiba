@@ -13,6 +13,8 @@ RAW_COLS = [
     "jockey_g1_wins", "trainer_g1_wins", "front_ratio", "late_speed",
     "wet_fit", "hw_abs", "hweight",
     "recent_pop", "days_since", "last_finish", "best3", "nakayama_long_best", "last_grade",
+    "speed_best", "speed_last3", "gap_last3",
+    "jockey_win_rate", "jockey_top3_rate", "trainer_win_rate", "trainer_top3_rate",
 ]
 
 # 学習に使う特徴量名(順序固定)
@@ -41,6 +43,8 @@ PRIOR_WEIGHTS = {
     "trainer_g1_wins": 0.05, "age": -0.05, "sex_f": 0.0, "gate": -0.05, "front_ratio": 0.0, "late_speed": 0.0,
     "wet_fit": 0.0, "hw_abs": 0.0, "hweight": 0.0,
     "recent_pop": 0.0, "days_since": 0.0, "last_finish": 0.0, "best3": 0.0, "nakayama_long_best": 0.0, "last_grade": 0.0,
+    "speed_best": 0.0, "speed_last3": 0.0, "gap_last3": 0.0,
+    "jockey_win_rate": 0.0, "jockey_top3_rate": 0.0, "trainer_win_rate": 0.0, "trainer_top3_rate": 0.0,
 }
 
 
