@@ -113,7 +113,7 @@ def main():
                   gate=runners[i].get("gate", ""), tan=runners[i].get("tan", "") if has_odds else "") for i in order]
     now = datetime.now(JST)
     status = dict(updated=now.strftime("%-m月%-d日 %H:%M"), latest=f"{int(latest[5:7])}月{int(latest[8:10])}日",
-                  odds="オッズ反映済み(" + now.strftime("%-m/%-d %H:%M") + "時点)" if has_odds else "オッズは未発売(12月26日から反映)",
+                  odds="オッズ反映済み(" + now.strftime("%-m/%-d %H:%M") + "時点)" if has_odds else "オッズは未発売(12月25日 18:30の発売開始後に反映)",
                   n=len(runners), basis="成績+人気のモデル3割・オッズ7割" if has_odds else "成績だけのモデル")
     render(picks, table, status)
     print(json.dumps(dict(status=status, picks=picks[:3]), ensure_ascii=False))

@@ -123,7 +123,7 @@ def main():
     pages = find_race(a.date, VENUES[a.venue], a.race)
     if not pages:
         sys.exit(f"{a.date} のレース({a.race}R)のオッズが見つかりません。発売開始前の可能性があります"
-                 "(有馬記念は前日の土曜から発売)。")
+                 "(即PATでは有馬記念は12/25(金)18:30から発売)。")
     runners = parse_tanpuku(post("/JRADB/accessO.html", pages["1"]))
     umaren = parse_pairs(post("/JRADB/accessO.html", pages["4"])) if "4" in pages else {}
     wide = parse_pairs(post("/JRADB/accessO.html", pages["5"])) if "5" in pages else {}
