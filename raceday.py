@@ -43,12 +43,12 @@ def txt(x):
 def find_race(ymd, venue_code, race_no):
     """オッズ画面をたどって、そのレースの券種別ページの cname を返す。"""
     top = post("/JRADB/accessO.html", "pw15oli00/6D")
-    for c in set(re.findall(r"'(pw15orl10" + venue_code + r"\d{8}" + ymd + r"/\w\w)'", top)):
+    for c in set(re.findall(r"'(pw15orl[01]0" + venue_code + r"\d{8}" + ymd + r"/\w\w)'", top)):
         day = post("/JRADB/accessO.html", c)
         key = venue_code + r"\d{8}" + f"{race_no:02d}" + ymd
         found = {}
         for kind in ("1", "4", "5"):
-            m = re.search(r"'(pw15" + kind + r"ou10" + key + r"Z\d*/\w\w)'", day)
+            m = re.search(r"'(pw15" + kind + r"ou(?:10|S3)" + key + r"Z\d*/\w\w)'", day)
             if m:
                 found[kind] = m.group(1)
         if "1" in found:

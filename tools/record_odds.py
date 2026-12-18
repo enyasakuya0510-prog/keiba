@@ -22,7 +22,7 @@ def races_of_day(cname):
     out = []
     for tr in re.findall(r'<tr>\s*<th class="race_num".*?</tr>', page, re.S):
         no = re.search(r'alt="(\d+)レース"', tr)
-        c1 = re.search(r"'(pw151ou(\d\d)(\d\d)(\d{8})(\d\d)(\d{8})Z/\w\w)'", tr)
+        c1 = re.search(r"'(pw151ou(\d\d|S\d)(\d\d)(\d{8})(\d\d)(\d{8})Z/\w\w)'", tr)
         if not (no and c1):
             continue
         name = re.search(r'class="race_name"[^>]*>(.*?)</', tr, re.S)
@@ -33,14 +33,14 @@ def races_of_day(cname):
                         race_no=int(no.group(1)), name=txt(name.group(1)) if name else "",
                         grade=html.unescape(grade.group(1)) if grade else "", status=txt(status.group(1)) if status else "",
                         tanpuku=c1.group(1),
-                        umaren=(re.search(r"'(pw154ou\d+Z/\w\w)'", tr) or [None, None])[1],
-                        wide=(re.search(r"'(pw155ou\d+Z/\w\w)'", tr) or [None, None])[1]))
+                        umaren=(re.search(r"'(pw154ou[S\d]\d+Z/\w\w)'", tr) or [None, None])[1],
+                        wide=(re.search(r"'(pw155ou[S\d]\d+Z/\w\w)'", tr) or [None, None])[1]))
     return out
 
 
 def main():
     top = post("/JRADB/accessO.html", "pw15oli00/6D")
-    days = sorted(set(re.findall(r"'(pw15orl10\d{18}/\w\w)'", top)))
+    days = sorted(set(re.findall(r"'(pw15orl[01]0\d{18}/\w\w)'", top)))
     os.makedirs("data/odds", exist_ok=True)
     saved = 0
     for d in days:
