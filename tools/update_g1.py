@@ -97,8 +97,8 @@ def entries_dde(t):
     page = curl(H + "/JRADB/accessD.html?CNAME=" + t["dde"])
     rows = []
     for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", page, re.S):
-        h = re.search(r'class="name"><a[^>]*>([^<]+)</a>', tr)
-        num = re.search(r'<td class="num">(\d+)</td>', tr)
+        h = re.search(r'class="name">(?:<span class="horse_icon">.*?</span>)?<a[^>]*>([^<]+)</a>', tr, re.S)
+        num = re.search(r'<td class="num">(\d+)', tr)
         if not h or not num:
             continue
         w = re.search(r"/waku/(\d)\.png", tr)

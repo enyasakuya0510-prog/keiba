@@ -17,8 +17,7 @@ def main(year=2026):
     lst = curl(f"{H}/JRADB/accessT.html", "cname=pw03trl00/29")
     m = re.search(r"doAction\('(/JRADB/accessT.html)',\s*'([^']+)'\)[^>]*>\s*有馬記念", lst)
     if not m:
-        print("有馬記念の特別登録ページが見つかりません。既存の data/arima_2026_entries.csv を使います")
-        return None
+        return from_syutsuba(year)
     page = curl(H + m.group(1), "cname=" + m.group(2))
     rows = []
     for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", page, re.S):
@@ -40,6 +39,25 @@ def main(year=2026):
         w = csv.DictWriter(f, COLS, lineterminator="\n"); w.writeheader(); w.writerows(rows)
     print(len(rows), "頭:", [r["horse"] for r in rows])
     return rows
+
+def from_syutsuba(year):
+    """出馬表が出ると特別登録の一覧から消えるので、出馬表(枠・馬番・騎手入り)から読む。"""
+    sys.path.insert(0, ".")
+    sys.path.insert(0, "tools")
+    import update_g1
+    t = next((t for t in update_g1.find_g1() if "有馬" in t["name"] and t["ymd"].startswith(str(year))), None)
+    rows = update_g1.entries(t) if t else []
+    if not rows:
+        print("有馬記念の特別登録・出馬表が見つかりません。既存の data/arima_2026_entries.csv を使います")
+        return None
+    for r in rows:
+        r.update(year=year, sex_f=int(r["sex"] == "牝"), verified="true")
+        r.pop("num", None)
+    with open("data/arima_2026_entries.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, COLS, lineterminator="\n", extrasaction="ignore"); w.writeheader(); w.writerows(rows)
+    print("出馬表から", len(rows), "頭:", [r["horse"] for r in rows])
+    return rows
+
 
 if __name__ == "__main__":
     main()
