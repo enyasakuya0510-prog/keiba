@@ -66,10 +66,56 @@ def find_g1():
         ymd = m.group(5)
         out.append(dict(name=name.strip(), tde=c, venue_code=m.group(1), race_no=int(m.group(4)), ymd=ymd,
                         day=date(int(ymd[:4]), int(ymd[4:6]), int(ymd[6:])), surface=hit[1], dist=hit[2], two=hit[3]))
+    # 出馬表が出たレース(今週分)は特別登録の一覧から消えるので、出馬表の一覧からも探す
+    have = {(t["ymd"], t["venue_code"], t["race_no"]) for t in out}
+    try:
+        top = raceday.post("/JRADB/accessD.html", "pw01dli00/F3")
+    except Exception:
+        return out
+    for day in sorted(set(re.findall(r"'(pw01drl00\d{18}/\w\w)'", top))):
+        page = raceday.post("/JRADB/accessD.html", day)
+        for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", page, re.S):
+            m = re.search(r"CNAME=(pw01dde01(\d\d)\d{8}(\d\d)(\d{8})/\w\w)", tr)
+            nm = re.search(r'class="stakes">\s*([^<]+?)\s*<', tr)
+            if not m or not nm:
+                continue
+            n = nfkc(nm.group(1))
+            hit = next((g for g in G1 if nfkc(g[0]) in n), None)
+            ymd = m.group(4)
+            key = (ymd, m.group(2), int(m.group(3)))
+            if not hit or key in have:
+                continue
+            have.add(key)
+            out.append(dict(name=nm.group(1).strip(), tde=None, dde=m.group(1), venue_code=m.group(2),
+                            race_no=int(m.group(3)), ymd=ymd, day=date(int(ymd[:4]), int(ymd[4:6]), int(ymd[6:])),
+                            surface=hit[1], dist=hit[2], two=hit[3]))
     return out
 
 
+def entries_dde(t):
+    """出馬表ページから出走馬(枠・馬番・性齢・斤量・騎手・調教師)を読む。"""
+    page = curl(H + "/JRADB/accessD.html?CNAME=" + t["dde"])
+    rows = []
+    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", page, re.S):
+        h = re.search(r'class="name"><a[^>]*>([^<]+)</a>', tr)
+        num = re.search(r'<td class="num">(\d+)</td>', tr)
+        if not h or not num:
+            continue
+        w = re.search(r"/waku/(\d)\.png", tr)
+        sa = re.search(r'<p class="age">(牡|牝|せん|セン)(\d+)', tr)
+        wt = re.search(r'<p class="weight">\s*([\d.]+)', tr)
+        jk = re.search(r'<p class="jockey"><a[^>]*>([^<]+)</a>', tr)
+        tr_ = re.search(r'<p class="trainer"><a[^>]*>([^<]+)</a>', tr)
+        rows.append(dict(horse=h.group(1).strip(), num=num.group(1), gate=w.group(1) if w else "",
+                         sex=sa.group(1) if sa else "", age=sa.group(2) if sa else "",
+                         weight=wt.group(1) if wt else "", jockey=jk.group(1).strip() if jk else "",
+                         trainer=tr_.group(1).strip() if tr_ else ""))
+    return rows
+
+
 def entries(t):
+    if not t.get("tde"):
+        return entries_dde(t)
     page = raceday.post("/JRADB/accessT.html", t["tde"])
     rows = []
     for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", page, re.S):
