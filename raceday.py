@@ -57,16 +57,18 @@ def find_race(ymd, venue_code, race_no):
 
 
 def current_going(ymd, venue="中山"):
-    """JRA馬場情報ページの芝の馬場状態。開催日と競馬場が一致しなければ ""(=良として扱う)。"""
-    try:
-        r = subprocess.run(["curl", "-sS", "-m", "30", "-L", H + "/keiba/baba/"], capture_output=True, check=True)
-    except subprocess.CalledProcessError:
-        return ""
-    s = re.sub(r"(\| ?)+", "|", re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "|", r.stdout.decode("cp932", errors="ignore"))))
-    m = re.search(r"第\d+回(\S{2})競馬第\d+日\|?（(\d{4})年(\d{1,2})月(\d{1,2})日.{0,120}?天候：\|[^|]+\|芝\|(良|稍重|重|不良)", s)
-    if not m or m.group(1) != venue or f"{m.group(2)}{int(m.group(3)):02d}{int(m.group(4)):02d}" != ymd:
-        return ""
-    return m.group(5)
+    """JRA馬場情報ページの芝の馬場状態。開催日と競馬場が一致しなければ ""(=良として扱う)。
+    馬場情報は競馬場ごとに index.html / index2.html / index3.html に分かれている。"""
+    for page in ("", "index2.html", "index3.html"):
+        try:
+            r = subprocess.run(["curl", "-sS", "-m", "30", "-L", H + "/keiba/baba/" + page], capture_output=True, check=True)
+        except subprocess.CalledProcessError:
+            continue
+        s = re.sub(r"(\| ?)+", "|", re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "|", r.stdout.decode("cp932", errors="ignore"))))
+        m = re.search(r"第\d+回(\S{2})競馬第\d+日\|?（(\d{4})年(\d{1,2})月(\d{1,2})日.{0,120}?天候：\|[^|]+\|芝\|(良|稍重|重|不良)", s)
+        if m and m.group(1) == venue and f"{m.group(2)}{int(m.group(3)):02d}{int(m.group(4)):02d}" == ymd:
+            return m.group(5)
+    return ""
 
 
 def parse_tanpuku(t):
