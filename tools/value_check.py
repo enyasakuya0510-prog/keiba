@@ -43,8 +43,13 @@ def evaluate():
     train = races_by_date()
     bets = []
     for path in sorted(glob.glob("data/odds/*.jsonl")):
+        # 発売中に記録した途中のオッズ(前日発売など)は使わず、レースごとに最終オッズだけを使う
+        latest = {}
         for line in open(path, encoding="utf-8"):
-            od = json.loads(line)
+            j = json.loads(line)
+            if j.get("final"):
+                latest[(j["venue"], j["race_no"])] = j
+        for od in latest.values():
             if not html.unescape(od.get("grade", "")).startswith("G"):
                 continue
             names = {x["horse"] for x in od["runners"]}
