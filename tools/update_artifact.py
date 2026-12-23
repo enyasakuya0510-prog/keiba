@@ -10,6 +10,8 @@ from datetime import date, datetime, timedelta, timezone
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import build_features as bf  # noqa: E402
+import conditions  # noqa: E402
+import fetch_all_races  # noqa: E402
 import fetch_entries_2026  # noqa: E402
 import fetch_jyusyo  # noqa: E402
 import numpy as np  # noqa: E402
@@ -61,6 +63,10 @@ def main():
     added = fetch_jyusyo.update(RACE_DAY.year)
     print("成績の追加:", added or "なし")
     try:
+        fetch_all_races.update_recent()
+    except Exception as e:
+        print("全レースの更新をスキップ:", e)
+    try:
         fetch_entries_2026.main()
     except Exception as e:  # 登録ページが消えた後などは既存のCSVを使う
         print("登録馬の取得をスキップ:", e)
@@ -86,6 +92,8 @@ def main():
         po = (1 / tan) / (1 / tan).sum()
         p = np.exp(BLEND * np.log(p) + (1 - BLEND) * np.log(po))
         p /= p.sum()
+        going = raceday.current_going(RACE_DAY.strftime("%Y%m%d"), "中山")
+        p = conditions.adjust(p, runners, RACE_DAY.isoformat(), "中山", "芝", 2500, going)
     gates = [r.get("gate") for r in runners]
     bp = bet_probs(p, gates)
 
@@ -114,7 +122,10 @@ def main():
     now = datetime.now(JST)
     status = dict(updated=now.strftime("%-m月%-d日 %H:%M"), latest=f"{int(latest[5:7])}月{int(latest[8:10])}日",
                   odds="オッズ反映済み(" + now.strftime("%-m/%-d %H:%M") + "時点)" if has_odds else "オッズは未発売(12月25日 18:30の発売開始後に反映)",
-                  n=len(runners), basis="成績+人気のモデル3割・オッズ7割" if has_odds else "成績だけのモデル")
+                  n=len(runners), basis="成績+人気のモデル3割・オッズ7割+当日条件の補正" if has_odds else "成績だけのモデル")
+    cond = raceday.condition_label(RACE_DAY.strftime("%Y%m%d"), "中山")
+    if cond:
+        status["odds"] += "・" + cond
     render(picks, table, status)
     print(json.dumps(dict(status=status, picks=picks[:3]), ensure_ascii=False))
 

@@ -12,6 +12,7 @@
 - オッズは締切まで動く。締切直前にもう一度実行すること。"""
 import argparse
 import html
+import json
 import re
 import subprocess
 import sys
@@ -20,6 +21,7 @@ from datetime import date
 import numpy as np
 
 sys.path.insert(0, "tools")
+import conditions  # noqa: E402
 from build_features import load, runner_features  # noqa: E402
 from keiba.bets import order_probs  # noqa: E402
 from keiba.features import FEATURES, build_matrix, read_races  # noqa: E402
@@ -56,19 +58,52 @@ def find_race(ymd, venue_code, race_no):
     return None
 
 
-def current_going(ymd, venue="中山"):
-    """JRA馬場情報ページの芝の馬場状態。開催日と競馬場が一致しなければ ""(=良として扱う)。
-    馬場情報は競馬場ごとに index.html / index2.html / index3.html に分かれている。"""
-    for page in ("", "index2.html", "index3.html"):
-        try:
-            r = subprocess.run(["curl", "-sS", "-m", "30", "-L", H + "/keiba/baba/" + page], capture_output=True, check=True)
-        except subprocess.CalledProcessError:
-            continue
-        s = re.sub(r"(\| ?)+", "|", re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "|", r.stdout.decode("cp932", errors="ignore"))))
-        m = re.search(r"第\d+回(\S{2})競馬第\d+日\|?（(\d{4})年(\d{1,2})月(\d{1,2})日.{0,120}?天候：\|[^|]+\|芝\|(良|稍重|重|不良)", s)
-        if m and m.group(1) == venue and f"{m.group(2)}{int(m.group(3)):02d}{int(m.group(4)):02d}" == ymd:
-            return m.group(5)
-    return ""
+def live_conditions(ymd, venue="中山"):
+    """当日の天候と芝・ダートの馬場 -> dict(weather, turf, dirt, src)。分からなければ空文字。
+
+    馬場情報ページのHTMLに書かれている値は見本で、実際の値は accessJ のデータで上書きされる(HTMLは読まない)。
+    取れなければ、その日に終わったレースの結果ページに載った天候・馬場(最後のレース)を使う。"""
+    out = dict(weather="", turf="", dirt="", src="")
+    ok = ("良", "稍重", "重", "不良")
+    try:
+        # A/B/C場と競馬場名の対応はクッション値のデータに載っている
+        cu = subprocess.run(["curl", "-sS", "-m", "30", H + "/keiba/baba/_data_cushion.html"], capture_output=True).stdout.decode("cp932", "ignore")
+        name = dict(re.findall(r'id="rc([A-C])"\s+title="([^"]+)"', cu))
+        for j in json.loads(post("/JRADB/accessJ.html", "pw01iwtS3/CD")).get("kaisai_info", []):
+            if j.get("kaisai_ymd") == ymd and name.get(j.get("sort")) == venue:
+                turf, dirt = (str(j.get(k) or "").strip() for k in ("ba_s", "ba_d"))
+                if turf in ok or dirt in ok:
+                    return dict(weather=str(j.get("weather") or "").strip(), turf=turf if turf in ok else "",
+                                dirt=dirt if dirt in ok else "", src="馬場情報")
+    except Exception as ex:
+        print("馬場情報の取得に失敗:", repr(ex))
+    try:
+        import fetch_all_races
+        page = fetch_all_races.day_page(ymd, venue)
+        s = re.sub(r"[|\s]+", "|", re.sub(r"<[^>]+>", "|", page))
+        for w, surf, g in re.findall(r"天候\|([^|]+)\|(芝|ダート)\|(良|稍重|重|不良)\|", s):
+            out.update(weather=w, src="終了レースの結果")
+            out["turf" if surf == "芝" else "dirt"] = g
+    except Exception as ex:
+        print("当日結果からの馬場の取得に失敗:", repr(ex))
+    return out
+
+
+def condition_label(ymd, venue):
+    """ページに出す「天候 雨・芝 重・ダート 不良」。当日(以前)で分かるときだけ。"""
+    from datetime import datetime, timedelta, timezone
+    if ymd > datetime.now(timezone(timedelta(hours=9))).strftime("%Y%m%d"):
+        return ""
+    c = live_conditions(ymd, venue)
+    return "・".join(f"{k} {c[v]}" for k, v in (("天候", "weather"), ("芝", "turf"), ("ダート", "dirt")) if c[v])
+
+
+def current_going(ymd, venue="中山", surface="芝"):
+    """当日の馬場状態。発表前・開催日でなければ ""(=良として扱う)。"""
+    from datetime import datetime, timedelta, timezone
+    if ymd > datetime.now(timezone(timedelta(hours=9))).strftime("%Y%m%d"):
+        return ""
+    return live_conditions(ymd, venue)["turf" if surface == "芝" else "dirt"]
 
 
 def parse_tanpuku(t):
@@ -115,6 +150,8 @@ def main():
     ap.add_argument("--date", default="20261227")
     ap.add_argument("--venue", default="中山")
     ap.add_argument("--race", type=int, default=11)
+    ap.add_argument("--surface", default="芝", choices=["芝", "ダ"])
+    ap.add_argument("--dist", type=int, default=2500)
     ap.add_argument("--budget", type=int, default=10000)
     ap.add_argument("--max-odds", type=float, default=50.0,
                     help="これより高いオッズは買わない(大穴はモデルの確率が当てにならないため。複勝・ワイドは1/3の値)")
@@ -137,7 +174,7 @@ def main():
     order = np.argsort([r["tan"] for r in runners])
     for rank, i in enumerate(order, 1):
         runners[i]["popularity"] = rank
-    going = current_going(a.date, a.venue)
+    going = current_going(a.date, a.venue, a.surface)
     print(f"馬場: {going or '発表なし(良として計算)'}")
     for r in runners:
         r.update(sex_f=int(r["sex"] == "牝"))  # odds列は学習時に無かったので入れない(人気だけ使う)
@@ -154,6 +191,7 @@ def main():
     po = (1 / tan) / (1 / tan).sum()  # オッズから(控除分を除いた)市場の確率
     p = np.exp(a.blend * np.log(pm) + (1 - a.blend) * np.log(po))
     p /= p.sum()
+    p = conditions.adjust(p, runners, asof.isoformat(), a.venue, a.surface, a.dist, going)
 
     _, P12, P123 = order_probs(p)
     top3 = P123.sum(axis=(1, 2)) + P123.sum(axis=(0, 2)) + P123.sum(axis=(0, 1))

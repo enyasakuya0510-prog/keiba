@@ -81,6 +81,51 @@ def read_all(path_glob=OUT_DIR + "/*.csv.gz"):
     return out
 
 
+def recent_days():
+    """結果ページのトップにある直近の開催日 -> {(ymd, 競馬場): cname}(当日分も含む)"""
+    top = post("pw01sli00/AF")
+    return {(ymd, VENUE.get(vc, vc)): c for c, vc, ymd in re.findall(r"'(pw01srl[01]0(\d\d)\d{8}(\d{8})/\w\w)'", top)}
+
+
+def day_page(ymd, venue):
+    """その開催日の全レース結果ページ(終わったレースだけ載る)。無ければ ""。"""
+    c = recent_days().get((ymd, venue))
+    ses = re.search(r"'(pw01ses[^']+)'", post(c)) if c else None
+    return post(ses.group(1)) if ses else ""
+
+
+def update_recent():
+    """保存済みのファイルに、まだ無い開催日と当日・前日分だけを足す(毎回1か月分を取り直さない)。"""
+    from datetime import datetime, timedelta, timezone
+    fresh = (datetime.now(timezone(timedelta(hours=9))) - timedelta(days=1)).strftime("%Y-%m-%d")
+    days = recent_days()
+    n = 0
+    for month in sorted({ymd[:6] for ymd, _ in days}):
+        path = os.path.join(OUT_DIR, f"{month[:4]}-{month[4:]}.csv.gz")
+        old = read_all(path) if os.path.exists(path) else []
+        have = {(r["date"], r["venue"]) for r in old if r["date"] < fresh}
+        todo = [(c, ymd, v) for (ymd, v), c in days.items()
+                if ymd[:6] == month and (f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:]}", v) not in have]
+
+        def one(t):
+            ses = re.search(r"'(pw01ses[^']+)'", post(t[0]))
+            return parse_day(post(ses.group(1)), t[1], t[2]) if ses else []
+        with ThreadPoolExecutor(3) as ex:
+            got = [dict(zip(COLS, map(str, r))) for rs in ex.map(one, todo) for r in rs]
+        new = {(r["date"], r["venue"]) for r in got}
+        rows = [r for r in old if (r["date"], r["venue"]) not in new] + got
+        if not new or rows == old:
+            continue
+        rows.sort(key=lambda r: (r["date"], r["venue"]))  # 安定ソートなので1日の中のレース順は保たれる
+        with gzip.open(path + ".tmp", "wt", encoding="utf-8", newline="") as f:
+            w = csv.DictWriter(f, COLS, lineterminator="\n")
+            w.writeheader()
+            w.writerows(rows)
+        os.replace(path + ".tmp", path)
+        n += len(new)
+    print("全レースの更新:", n, "開催日")
+
+
 def main(y_from, y_to):
     from datetime import date
     op = month_params()
@@ -96,7 +141,7 @@ def main(y_from, y_to):
                 continue
             # 今月は pw01skl00、過去の月は pw01skl10(JRAページのJSと同じ規則)
             mp = post(f"pw01skl{'00' if current else '10'}{y}{mth:02d}/{op[key]}")
-            days = sorted(set(re.findall(r"'(pw01srl10(\d\d)\d{8}(\d{8})/\w\w)'", mp)))
+            days = sorted(set(re.findall(r"'(pw01srl[01]0(\d\d)\d{8}(\d{8})/\w\w)'", mp)))
             def one(day):
                 c, vc, ymd = day
                 ses = re.search(r"'(pw01ses" + c[7:-3] + r"/\w\w)'", post(c))
@@ -115,4 +160,7 @@ def main(y_from, y_to):
 
 
 if __name__ == "__main__":
-    main(int(sys.argv[1]), int(sys.argv[2]))
+    if sys.argv[1:] == ["--recent"]:
+        update_recent()
+    else:
+        main(int(sys.argv[1]), int(sys.argv[2]))

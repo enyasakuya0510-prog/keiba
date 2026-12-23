@@ -18,6 +18,8 @@ from datetime import date, datetime, timedelta, timezone
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import build_features as bf  # noqa: E402
+import conditions  # noqa: E402
+import fetch_all_races  # noqa: E402
 import fetch_jyusyo  # noqa: E402
 import numpy as np  # noqa: E402
 import raceday  # noqa: E402
@@ -170,7 +172,7 @@ def predict(t, by_horse, g1w):
     if has_odds:
         for rank, i in enumerate(np.argsort([r["tan"] for r in runners]), 1):
             runners[i]["popularity"] = rank
-    going = raceday.current_going(t["ymd"], VENUE.get(t["venue_code"], ""))
+    going = raceday.current_going(t["ymd"], VENUE.get(t["venue_code"], ""), t["surface"])
     for r in runners:
         r["sex_f"] = int(r.get("sex") == "牝")
         bf.runner_features(r, by_horse, g1w, t["day"], going)
@@ -186,6 +188,7 @@ def predict(t, by_horse, g1w):
         po = (1 / tan) / (1 / tan).sum()
         p = np.exp(BLEND * np.log(p) + (1 - BLEND) * np.log(po))
         p /= p.sum()
+        p = conditions.adjust(p, runners, t["day"].isoformat(), VENUE.get(t["venue_code"], ""), t["surface"], t["dist"], going)
     bp = bet_probs(p, [r.get("gate") for r in runners])
     picks = []
     for bet in BET_TYPES:
@@ -201,7 +204,7 @@ def predict(t, by_horse, g1w):
                           outcomes=payout_outcomes(bet, c, float(v), runners, bp, has_odds)))
     order = np.argsort(-p)
     scorecard.save_snapshot(t, scorecard.picks_from_probs(p, runners), has_odds)
-    return dict(t=t, picks=picks, has_odds=has_odds, n=len(runners), n_train=len(hist),
+    return dict(t=t, picks=picks, has_odds=has_odds, n=len(runners), n_train=len(hist), cond=raceday.condition_label(t["ymd"], VENUE.get(t["venue_code"], "")),
                 table=[(runners[i]["horse"], float(p[i]), runners[i].get("gate", ""), runners[i].get("num", "")) for i in order])
 
 
@@ -227,7 +230,7 @@ def section(res):
     odds = "オッズ反映済み" if res["has_odds"] else "オッズ未発売(成績だけで予想)"
     return f"""<section class="band"><div class="in">
 <h2>{e(t["name"])}</h2>
-<p class="meta">{d.month}月{d.day}日({WD[d.weekday()]}) {e(VENUE.get(t["venue_code"], ""))}{t["race_no"]}R {e(t["surface"])}{t["dist"]}m ・ {res["n"]}頭 ・ {odds} ・ 学習 {res["n_train"]}レース</p>
+<p class="meta">{d.month}月{d.day}日({WD[d.weekday()]}) {e(VENUE.get(t["venue_code"], ""))}{t["race_no"]}R {e(t["surface"])}{t["dist"]}m ・ {res["n"]}頭 ・ {odds}{" ・ " + e(res["cond"]) if res["cond"] else ""} ・ 学習 {res["n_train"]}レース</p>
 <div class="grid">{cards}</div>
 <details><summary>各馬の勝率</summary><div class="scroll"><table><tbody>{rows}</tbody></table></div></details>
 </div></section>"""
@@ -365,6 +368,10 @@ def main():
     today = datetime.now(JST).date()
     if not a.no_fetch:
         print("成績の追加:", fetch_jyusyo.update(today.year) or "なし")
+        try:
+            fetch_all_races.update_recent()
+        except Exception as ex:
+            print("全レースの更新をスキップ:", ex)
         rows, by_horse, g1w = bf.load()
         bf.build_train(rows, by_horse, g1w, "data/train_all.csv", target=lambda r: True, include_2yo=True)
     else:
