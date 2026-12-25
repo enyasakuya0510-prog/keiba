@@ -68,8 +68,8 @@ def find_g1():
         ymd = m.group(5)
         out.append(dict(name=name.strip(), tde=c, venue_code=m.group(1), race_no=int(m.group(4)), ymd=ymd,
                         day=date(int(ymd[:4]), int(ymd[4:6]), int(ymd[6:])), surface=hit[1], dist=hit[2], two=hit[3]))
-    # 出馬表が出たレース(今週分)は特別登録の一覧から消えるので、出馬表の一覧からも探す
-    have = {(t["ymd"], t["venue_code"], t["race_no"]) for t in out}
+    # 出馬表(確定した出走馬・枠・騎手)が出ていれば、特別登録より優先する(登録の一覧はしばらく残る)
+    have = {(t["ymd"], t["venue_code"], t["race_no"]): t for t in out}
     try:
         top = raceday.post("/JRADB/accessD.html", "pw01dli00/F3")
     except Exception:
@@ -85,12 +85,15 @@ def find_g1():
             hit = next((g for g in G1 if nfkc(g[0]) in n), None)
             ymd = m.group(4)
             key = (ymd, m.group(2), int(m.group(3)))
-            if not hit or key in have:
+            if not hit:
                 continue
-            have.add(key)
-            out.append(dict(name=nm.group(1).strip(), tde=None, dde=m.group(1), venue_code=m.group(2),
+            if key in have:
+                have[key].setdefault("dde", m.group(1))
+                continue
+            have[key] = dict(name=nm.group(1).strip(), tde=None, dde=m.group(1), venue_code=m.group(2),
                             race_no=int(m.group(3)), ymd=ymd, day=date(int(ymd[:4]), int(ymd[4:6]), int(ymd[6:])),
-                            surface=hit[1], dist=hit[2], two=hit[3]))
+                            surface=hit[1], dist=hit[2], two=hit[3])
+            out.append(have[key])
     return out
 
 
@@ -116,8 +119,10 @@ def entries_dde(t):
 
 
 def entries(t):
-    if not t.get("tde"):
-        return entries_dde(t)
+    if t.get("dde"):
+        rows = entries_dde(t)
+        if len(rows) >= 5 or not t.get("tde"):
+            return rows
     page = raceday.post("/JRADB/accessT.html", t["tde"])
     rows = []
     for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", page, re.S):

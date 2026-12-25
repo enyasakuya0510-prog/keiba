@@ -3,7 +3,7 @@
 import csv, html, re, subprocess, sys
 
 H = "https://www.jra.go.jp"
-COLS = "year,horse,finish,odds,age,sex,sex_f,gate,weight,recent3_avg_finish,g1_wins,g1_place_rate,last_g1_finish,long_win_rate,nakayama_top3_rate,ran_2500,jockey_g1_wins,trainer_g1_wins,popularity,jockey,trainer,verified".split(",")
+COLS = "year,horse,finish,odds,age,sex,sex_f,gate,num,weight,recent3_avg_finish,g1_wins,g1_place_rate,last_g1_finish,long_win_rate,nakayama_top3_rate,ran_2500,jockey_g1_wins,trainer_g1_wins,popularity,jockey,trainer,verified".split(",")
 
 def curl(url, data=None):
     cmd = ["curl", "-sS", "-m", "40", "-L", url] + (["-X", "POST", "-d", data] if data else [])
@@ -13,11 +13,17 @@ def txt(x):
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", x))).strip()
 
 def main(year=2026):
-    top = curl(f"{H}/JRADB/accessD.html", "cname=pw01dli00/F3")
+    try:
+        rows = from_syutsuba(year)  # 出馬表が出ていれば優先
+        if rows:
+            return rows
+    except Exception as ex:
+        print("出馬表の取得をスキップ:", repr(ex))
     lst = curl(f"{H}/JRADB/accessT.html", "cname=pw03trl00/29")
     m = re.search(r"doAction\('(/JRADB/accessT.html)',\s*'([^']+)'\)[^>]*>\s*有馬記念", lst)
     if not m:
-        return from_syutsuba(year)
+        print("特別登録も見つかりません。既存の data/arima_2026_entries.csv を使います")
+        return None
     page = curl(H + m.group(1), "cname=" + m.group(2))
     rows = []
     for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", page, re.S):
@@ -41,18 +47,16 @@ def main(year=2026):
     return rows
 
 def from_syutsuba(year):
-    """出馬表が出ると特別登録の一覧から消えるので、出馬表(枠・馬番・騎手入り)から読む。"""
+    """出馬表(確定した出走馬・枠・馬番・騎手)から読む。出ていなければ None。"""
     sys.path.insert(0, ".")
     sys.path.insert(0, "tools")
     import update_g1
     t = next((t for t in update_g1.find_g1() if "有馬" in t["name"] and t["ymd"].startswith(str(year))), None)
-    rows = update_g1.entries(t) if t else []
-    if not rows:
-        print("有馬記念の特別登録・出馬表が見つかりません。既存の data/arima_2026_entries.csv を使います")
+    rows = update_g1.entries_dde(t) if t and t.get("dde") else []
+    if len(rows) < 5:
         return None
     for r in rows:
         r.update(year=year, sex_f=int(r["sex"] == "牝"), verified="true")
-        r.pop("num", None)
     with open("data/arima_2026_entries.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, COLS, lineterminator="\n", extrasaction="ignore"); w.writeheader(); w.writerows(rows)
     print("出馬表から", len(rows), "頭:", [r["horse"] for r in rows])
