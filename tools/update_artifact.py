@@ -10,7 +10,6 @@ from datetime import date, datetime, timedelta, timezone
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import build_features as bf  # noqa: E402
-import conditions  # noqa: E402
 import fetch_all_races  # noqa: E402
 import fetch_entries_2026  # noqa: E402
 import fetch_jyusyo  # noqa: E402
@@ -20,11 +19,10 @@ import raceday  # noqa: E402
 from keiba.bets import BET_TYPES, payout_outcomes, bet_probs, top_picks  # noqa: E402
 from keiba.features import build_matrix, read_races  # noqa: E402
 from keiba.model import ConditionalLogit
-from keiba.ensemble import blend, fit_gbm  # noqa: E402
 
 RACE_DAY = date(2026, 12, 27)
 JST = timezone(timedelta(hours=9))
-BLEND = 0.3  # オッズがあるとき、モデルの重み(残りはオッズ)
+ODDS_POWER = 1.2  # オッズがあるとき: 勝率 ∝ (1/単勝オッズ)^1.2(人気薄を割り引く補正)。成績モデルと当日条件の補正は使わない
 
 
 PAIR_ODDS = {}  # {"馬連": {(a, b): オッズ}, "ワイド": {(a, b): 下限オッズ}}(馬番、a<b)
@@ -80,20 +78,13 @@ def main():
     if not has_odds:
         runners = runners_from_entries()
 
-    hist = [(build_matrix(rs), next((i for i, q in enumerate(rs) if q["finish"] == "1"), None))
-            for rs in read_races("data/train_races.csv").values()]
-    model = ConditionalLogit(30.0, has_odds).fit([h for h in hist if h[1] is not None])
-    X = build_matrix(runners)
-    p = model.predict_proba(X)
-    if has_odds:  # 当日は LightGBM との平均(keiba/ensemble.py)
-        p = blend(p, X, fit_gbm(before=RACE_DAY.isoformat()))
     if has_odds:
-        tan = np.array([float(r["tan"]) for r in runners])
-        po = (1 / tan) / (1 / tan).sum()
-        p = np.exp(BLEND * np.log(p) + (1 - BLEND) * np.log(po))
+        p = (1 / np.array([float(r["tan"]) for r in runners])) ** ODDS_POWER
         p /= p.sum()
-        going = raceday.current_going(RACE_DAY.strftime("%Y%m%d"), "中山")
-        p = conditions.adjust(p, runners, RACE_DAY.isoformat(), "中山", "芝", 2500, going)
+    else:
+        hist = [(build_matrix(rs), next((i for i, q in enumerate(rs) if q["finish"] == "1"), None))
+                for rs in read_races("data/train_races.csv").values()]
+        p = ConditionalLogit(30.0, False).fit([h for h in hist if h[1] is not None]).predict_proba(build_matrix(runners))
     gates = [r.get("gate") for r in runners]
     bp = bet_probs(p, gates)
 
@@ -122,7 +113,7 @@ def main():
     now = datetime.now(JST)
     status = dict(updated=now.strftime("%-m月%-d日 %H:%M"), latest=f"{int(latest[5:7])}月{int(latest[8:10])}日",
                   odds="オッズ反映済み(" + now.strftime("%-m/%-d %H:%M") + "時点)" if has_odds else "オッズは未発売(12月25日 18:30の発売開始後に反映)",
-                  n=len(runners), basis="成績+人気のモデル3割・オッズ7割+当日条件の補正" if has_odds else "成績だけのモデル")
+                  n=len(runners), basis="オッズから計算し、人気薄を割り引く補正(1.2乗)を入れた。成績モデルと当日条件の補正は使っていない" if has_odds else "成績だけのモデル")
     cond = raceday.condition_label(RACE_DAY.strftime("%Y%m%d"), "中山")
     if cond:
         status["odds"] += "・" + cond
@@ -154,7 +145,7 @@ def history_section():
     n = len(preds)
     return f"""<section class="band"><div class="in">
 <h2>過去の有馬記念を、結果を見ずに予測すると</h2>
-<p class="note">{preds[0][1][0]["year"]}〜{preds[-1][1][0]["year"]}年の{n}回を、それぞれ前日までのデータだけで学習・予測しました(当日と同じ計算。当時のオッズの代わりに確定人気を使用)。
+<p class="note">{preds[0][1][0]["year"]}〜{preds[-1][1][0]["year"]}年の{n}回を、それぞれ前日までのデータだけで学習・予測しました(成績+人気のモデルでの検証で、上の予想とは計算が違います。当時のオッズの代わりに確定人気を使用)。
 本命が勝ったのは <b>{n_hit}回</b>、本命が3着以内は <b>{n_fav3}回</b>、勝ち馬が予想3位以内は <b>{n_top3}回</b>。</p>
 <div class="scroll"><table class="hist"><thead><tr><th>年</th><th>予想の本命</th><th>着順</th><th>勝ち馬</th><th>勝ち馬の予想</th></tr></thead><tbody>{rows}</tbody></table></div>
 </div></section>"""
