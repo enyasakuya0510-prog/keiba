@@ -11,7 +11,6 @@
   クッション値×(過去の適性・脚質・馬体重)、芝の枠の有利不利、先行馬の数 など"""
 import csv
 import datetime
-import hashlib
 import math
 import os
 import pickle
@@ -32,6 +31,7 @@ USE = {"芝": ["front", "late", "jock_venue", "rest", "sex_season", "turn_age"],
 GOING = {"良": 0, "稍重": 1, "重": 2, "不良": 3}
 START, D, L2 = "2009", 18, 20.0
 CACHE = "data/cache/conditions.pkl"
+KEEP = ("horse", "jv", "gb", "meet")
 
 
 def group_races(rows):
@@ -140,17 +140,8 @@ def _fit(Z, st, n, w):
     return b
 
 
-def train(asof, rows=None):
-    """asof(YYYY-MM-DD)より前の全レースで学習 -> (State, {馬場: (b, b_人気だけ)})"""
-    races = [x for x in group_races(rows if rows is not None else fetch_all_races.read_all()) if x[0]["date"] < asof]
-    tab = defaultdict(list)
-    for x in races:
-        if x[0]["date"] < "2010":
-            for r in x:
-                if r["finish"] and r["popularity"]:
-                    tab[min(int(r["popularity"]), D)].append(int(r["finish"]) / len(x))
-    st = State({k: sum(v) / len(v) for k, v in tab.items()})
-    data = {s: [] for s in USE}
+def _accumulate(st, data, races):
+    """レースを日付順に流して、学習用の特徴量をためながら状態を更新する。"""
     for x in races:
         r0 = x[0]
         keep = [i for i, r in enumerate(x) if r["popularity"]]
@@ -160,6 +151,9 @@ def train(asof, rows=None):
             cols = [NAMES.index(c) for c in USE[r0["surface"]]]
             data[r0["surface"]].append((np.array([min(int(x[i]["popularity"]), D) - 1 for i in keep]), center(A[keep][:, cols]), win[0]))
         st.add(x)
+
+
+def _coef(data):
     coef = {}
     for s, ds in data.items():
         n = np.array([len(d[0]) for d in ds])
@@ -168,39 +162,48 @@ def train(asof, rows=None):
         P[np.arange(len(P)), np.concatenate([d[0] for d in ds])] = 1
         w = start + np.array([d[2] for d in ds])
         coef[s] = (_fit(np.hstack([P, np.vstack([d[1] for d in ds])]), start, n, w), _fit(P, start, n, w))
-    return st, coef
+    return coef
 
 
-def _data_key(asof):
-    """asof より前の学習データが同じなら同じ値。当日の結果が増えただけ・基準日が違うだけなら学習し直さない。"""
+def _base(month):
+    """month(YYYY-MM)より前の全レースを流した (State, 学習データ)。重いので保存し、以後はその月の分だけ足す。"""
     import glob
-    month = [f for f in sorted(glob.glob(fetch_all_races.OUT_DIR + "/*.csv.gz")) if os.path.basename(f)[:7] <= asof[:7]]
-    cur = [f for f in month if os.path.basename(f)[:7] == asof[:7]]
-    past = [(os.path.basename(f), os.path.getmtime(f)) for f in month if f not in cur]
-    rows = [tuple(r.items()) for f in cur for r in fetch_all_races.read_all(f) if r["date"] < asof]
-    return hashlib.sha1(repr((past, rows, os.path.getmtime(__file__))).encode()).hexdigest()
-
-
-def model(asof):
-    """学習済みモデル(asof より前の成績が変わらない限りキャッシュを使う)。"""
-    key, c = _data_key(asof), None
+    files = [f for f in sorted(glob.glob(fetch_all_races.OUT_DIR + "/*.csv.gz")) if os.path.basename(f)[:7] < month]
+    key = (month, [(os.path.basename(f), os.path.getmtime(f)) for f in files], os.path.getmtime(__file__))
     if os.path.exists(CACHE):
         with open(CACHE, "rb") as f:
             c = pickle.load(f)
-    if c and c["key"] == key:
-        st, coef = State(c["E"]), c["coef"]
-        for k in ("horse", "jv", "gb", "meet"):
-            getattr(st, k).update(c[k])
-    else:
-        st, coef = train(asof)
-        os.makedirs(os.path.dirname(CACHE), exist_ok=True)
-        tmp_path = f"{CACHE}.{os.getpid()}"
-        with open(tmp_path, "wb") as f:
-            pickle.dump(dict(key=key, E=st.E, coef=coef, **{k: dict(getattr(st, k)) for k in ("horse", "jv", "gb", "meet")}), f)
-        os.replace(tmp_path, CACHE)
-    # 当日の終わったレースは「今日の馬場の傾き」にだけ使う(キャッシュには入れない)
-    today = f"{fetch_all_races.OUT_DIR}/{asof[:7]}.csv.gz"
-    for x in group_races(fetch_all_races.read_all(today)) if os.path.exists(today) else []:
+        if c["key"] == key:
+            st = State(c["E"])
+            for k in KEEP:
+                getattr(st, k).update(c[k])
+            return st, c["data"]
+    races = group_races([r for f in files for r in fetch_all_races.read_all(f)])
+    tab = defaultdict(list)
+    for x in races:
+        if x[0]["date"] < "2010":
+            for r in x:
+                if r["finish"] and r["popularity"]:
+                    tab[min(int(r["popularity"]), D)].append(int(r["finish"]) / len(x))
+    st, data = State({k: sum(v) / len(v) for k, v in tab.items()}), {s: [] for s in USE}
+    _accumulate(st, data, races)
+    os.makedirs(os.path.dirname(CACHE), exist_ok=True)
+    tmp = f"{CACHE}.{os.getpid()}"
+    with open(tmp, "wb") as f:
+        pickle.dump(dict(key=key, E=st.E, data=data, **{k: dict(getattr(st, k)) for k in KEEP}), f)
+    os.replace(tmp, CACHE)
+    return st, data
+
+
+def model(asof):
+    """asof(YYYY-MM-DD)より前の全レースで学習 -> (State, {馬場: (b, b_人気だけ)})"""
+    st, data = _base(asof[:7])
+    path = f"{fetch_all_races.OUT_DIR}/{asof[:7]}.csv.gz"
+    month = group_races(fetch_all_races.read_all(path)) if os.path.exists(path) else []
+    _accumulate(st, data, [x for x in month if x[0]["date"] < asof])
+    coef = _coef(data)
+    # 当日の終わったレースは「今日の馬場の傾き」にだけ使う
+    for x in month:
         if x[0]["date"] == asof:
             tmp = State(st.E)
             tmp.add(x)
