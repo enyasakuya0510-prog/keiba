@@ -11,6 +11,7 @@
   クッション値×(過去の適性・脚質・馬体重)、芝の枠の有利不利、先行馬の数 など"""
 import csv
 import datetime
+import hashlib
 import math
 import os
 import pickle
@@ -170,21 +171,34 @@ def train(asof, rows=None):
     return st, coef
 
 
-def model(asof):
-    """学習済みモデル(全レースの保存ファイルが変わらない限りキャッシュを使う)。"""
+def _data_key(asof):
+    """asof より前の学習データが同じなら同じ値。当日の結果が増えただけ・基準日が違うだけなら学習し直さない。"""
     import glob
-    files = sorted(glob.glob(fetch_all_races.OUT_DIR + "/*.csv.gz"))
-    key = (asof, len(files), max(os.path.getmtime(f) for f in files), os.path.getmtime(__file__))
+    month = [f for f in sorted(glob.glob(fetch_all_races.OUT_DIR + "/*.csv.gz")) if os.path.basename(f)[:7] <= asof[:7]]
+    cur = [f for f in month if os.path.basename(f)[:7] == asof[:7]]
+    past = [(os.path.basename(f), os.path.getmtime(f)) for f in month if f not in cur]
+    rows = [tuple(r.items()) for f in cur for r in fetch_all_races.read_all(f) if r["date"] < asof]
+    return hashlib.sha1(repr((past, rows, os.path.getmtime(__file__))).encode()).hexdigest()
+
+
+def model(asof):
+    """学習済みモデル(asof より前の成績が変わらない限りキャッシュを使う)。"""
+    key, c = _data_key(asof), None
     if os.path.exists(CACHE):
         with open(CACHE, "rb") as f:
             c = pickle.load(f)
-        if c["key"] == key:
-            st = State(c["E"])
-            for k in ("horse", "jv", "gb", "meet"):
-                getattr(st, k).update(c[k])
-            return st, c["coef"]
-    st, coef = train(asof)
-    # 当日の終わったレースは「今日の馬場の傾き」にだけ使う
+    if c and c["key"] == key:
+        st, coef = State(c["E"]), c["coef"]
+        for k in ("horse", "jv", "gb", "meet"):
+            getattr(st, k).update(c[k])
+    else:
+        st, coef = train(asof)
+        os.makedirs(os.path.dirname(CACHE), exist_ok=True)
+        tmp_path = f"{CACHE}.{os.getpid()}"
+        with open(tmp_path, "wb") as f:
+            pickle.dump(dict(key=key, E=st.E, coef=coef, **{k: dict(getattr(st, k)) for k in ("horse", "jv", "gb", "meet")}), f)
+        os.replace(tmp_path, CACHE)
+    # 当日の終わったレースは「今日の馬場の傾き」にだけ使う(キャッシュには入れない)
     today = f"{fetch_all_races.OUT_DIR}/{asof[:7]}.csv.gz"
     for x in group_races(fetch_all_races.read_all(today)) if os.path.exists(today) else []:
         if x[0]["date"] == asof:
@@ -192,9 +206,6 @@ def model(asof):
             tmp.add(x)
             for k, v in tmp.meet.items():
                 st.meet[k] += v
-    os.makedirs(os.path.dirname(CACHE), exist_ok=True)
-    with open(CACHE, "wb") as f:
-        pickle.dump(dict(key=key, E=st.E, coef=coef, **{k: dict(getattr(st, k)) for k in ("horse", "jv", "gb", "meet")}), f)
     return st, coef
 
 
