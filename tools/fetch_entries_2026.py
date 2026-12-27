@@ -6,7 +6,7 @@ H = "https://www.jra.go.jp"
 COLS = "year,horse,finish,odds,age,sex,sex_f,gate,num,weight,recent3_avg_finish,g1_wins,g1_place_rate,last_g1_finish,long_win_rate,nakayama_top3_rate,ran_2500,jockey_g1_wins,trainer_g1_wins,popularity,jockey,trainer,verified".split(",")
 
 def curl(url, data=None):
-    cmd = ["curl", "-sS", "-m", "40", "-L", url] + (["-X", "POST", "-d", data] if data else [])
+    cmd = ["curl", "-sS", "-m", "20", "--retry", "3", "--retry-all-errors", "--retry-delay", "2", "-L", url] + (["-X", "POST", "-d", data] if data else [])
     return subprocess.run(cmd, capture_output=True, check=True).stdout.decode("cp932", errors="ignore")
 
 def txt(x):

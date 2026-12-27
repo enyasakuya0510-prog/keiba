@@ -33,7 +33,7 @@ VENUES = {"中山": "06", "東京": "05", "阪神": "09", "京都": "08", "中�
 
 
 def post(path, cname):
-    r = subprocess.run(["curl", "-sS", "-m", "40", "-L", "-X", "POST", "-d", "cname=" + cname, H + path],
+    r = subprocess.run(["curl", "-sS", "-m", "20", "--retry", "3", "--retry-all-errors", "--retry-delay", "2", "-L", "-X", "POST", "-d", "cname=" + cname, H + path],
                        capture_output=True, check=True)
     return r.stdout.decode("cp932", errors="ignore")
 
@@ -67,7 +67,7 @@ def live_conditions(ymd, venue="中山"):
     ok = ("良", "稍重", "重", "不良")
     try:
         # A/B/C場と競馬場名の対応はクッション値のデータに載っている
-        cu = subprocess.run(["curl", "-sS", "-m", "30", H + "/keiba/baba/_data_cushion.html"], capture_output=True).stdout.decode("cp932", "ignore")
+        cu = subprocess.run(["curl", "-sS", "-m", "20", "--retry", "2", "--retry-all-errors", H + "/keiba/baba/_data_cushion.html"], capture_output=True).stdout.decode("cp932", "ignore")
         name = dict(re.findall(r'id="rc([A-C])"\s+title="([^"]+)"', cu))
         for j in json.loads(post("/JRADB/accessJ.html", "pw01iwtS3/CD")).get("kaisai_info", []):
             if j.get("kaisai_ymd") == ymd and name.get(j.get("sort")) == venue:
